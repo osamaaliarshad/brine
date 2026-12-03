@@ -1,10 +1,24 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-02
+
+Sign-in through Cloudflare Access, and fixes for Salt 3008.6 and 3006.31, found running brine
+next to a real master.
 
 - **Sign-in through Cloudflare Access** (`auth.provider: cloudflare_access`): behind a
   Cloudflare Access application, brine checks the identity Cloudflare signs onto each request,
   so people sign in once. See docs/oidc-providers.md.
+- **Event stream on Salt 3006.31, 3007.18 and 3008.6:** salt-api now refuses it without
+  `'@events'` in the account's ACL. The documented ACL and the demo include it, and when it's
+  missing, Issues says exactly what to add.
+- **Key fingerprints that match the minion's on Salt 3008:** 3008's `key.finger` hashes keys
+  differently from the minion, so the fingerprint brine showed never matched
+  `salt-call --local key.finger`. brine now computes the minion's kind on every version; add
+  `key.print$` to its ACL (docs/permissions-and-salt-acl.md). The robots guide also says how to
+  get a `master_finger` that 3008 minions accept.
+- **A clear error when brine can't write its database,** as with a root-owned host folder
+  bind-mounted at `/data`: it says to `chown 10001` the folder.
+- **Salt on robots:** pin the exact Salt release for a fleet.
 
 ## [0.1.0] - 2026-10-22
 
