@@ -122,6 +122,60 @@ auth:
 
 Keycloak sends `email_verified`; users whose email isn't verified in Keycloak are refused.
 
+## Cloudflare Access
+
+If brine sits behind a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+and an Access application already asks people to sign in, brine can trust that sign-in instead
+of asking again. Cloudflare signs every request it lets through with a JWT in the
+`Cf-Access-Jwt-Assertion` header; brine checks that token on **every** request (RS256 signature
+against `https://<team_domain>/cdn-cgi/access/certs`, issuer, audience, expiry, with a minute's
+slack for clock drift), then takes the `email` in it through `allowed_domains` and `roles` like
+an OIDC sign-in. A request without a valid token gets a 401, so a request that reaches brine
+some other way, or with a forged header, gets nothing. Signing out goes to Cloudflare's logout,
+which ends the Access session too.
+
+```yaml
+public_url: https://brine.example.com    # the tunnel's hostname
+
+auth:
+  provider: cloudflare_access
+  team_domain: example.cloudflareaccess.com   # your Zero Trust team domain
+  aud: ${CF_ACCESS_AUD}                       # the Access application's AUD tag
+  allowed_domains: [example.com]
+
+roles:
+  viewer: ["*@example.com"]
+  admin: ["boss@example.com"]
+```
+
+On the Cloudflare side (Zero Trust dashboard; Cloudflare moves these pages around now and then):
+
+1. **Google as a login method:** Settings › Authentication › Login methods › Add new › Google.
+   It needs a Google OAuth client whose redirect URI is
+   `https://<team_domain>/cdn-cgi/access/callback`; Cloudflare's page for it walks through the
+   Google side.
+2. **An Access application for brine:** Access › Applications › Add an application ›
+   Self-hosted, with brine's hostname (`brine.example.com`) as its domain and a policy that allows
+   your people (for example *Emails ending in* `@example.com`). Under its login methods, select
+   only Google and turn on **Instant Auth**, so people go straight to Google instead of
+   Cloudflare's chooser.
+3. **The AUD tag:** on the application's page (Overview, or Additional settings in older
+   dashboards), *Application Audience (AUD) Tag*. Put it in the environment as
+   `CF_ACCESS_AUD`.
+4. **A tunnel route to brine:** Networks › Tunnels › your tunnel › Public hostname: hostname
+   `brine.example.com`, service `HTTP` and brine's address as `cloudflared` sees it
+   (`brine:8000` on the same Docker network, or `localhost:8080` on the same host).
+5. **Keep brine's own port closed to everyone else.** A stolen token works until it expires
+   wherever brine's port is reachable, so publish it only to `cloudflared`: drop the `ports:`
+   line from the compose file when `cloudflared` runs on the same Docker network, or bind it to
+   `127.0.0.1`.
+
+brine fetches Cloudflare's signing keys when the first request comes in, keeps them, and fetches
+them again (at most once a minute) when a token is signed with a key it hasn't seen, as happens
+when Cloudflare rotates them. If it can't reach Cloudflare and has no keys yet, it answers 503.
+Service tokens carry no email, so they can't sign in. `session_hours` doesn't apply: the
+Access application's session duration decides how long people stay signed in.
+
 ## GitHub, GitLab and others without OIDC
 
 GitHub's sign-in is plain OAuth 2.0, not OpenID Connect, so brine can't use it directly. Put an

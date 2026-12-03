@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from app.auth.cloudflare import TOKEN_HEADER, AccessDenied, KeysUnavailable
 from app.auth.roles import at_least, role_for
 from app.config import Role
 from app.runtime import Runtime
 
 SESSION_USER = "user"
+
+log = logging.getLogger(__name__)
 
 
 class User(BaseModel):
@@ -20,7 +24,7 @@ class User(BaseModel):
     name: str
     picture: str | None = None
     role: Role
-    provider: str  # "oidc" or "none" (sign-in off)
+    provider: str  # "oidc", "cloudflare_access" or "none" (sign-in off)
 
 
 async def current_user(request: Request) -> User:
@@ -33,6 +37,8 @@ async def current_user(request: Request) -> User:
     auth = runtime.settings.auth
     if auth.provider == "none":
         return User(email="local", name="Local user", role=auth.anonymous_role, provider="none")
+    if runtime.access is not None:
+        return await _cloudflare_user(request, runtime)
     data = request.session.get(SESSION_USER)
     if not isinstance(data, dict) or not isinstance(data.get("email"), str):
         raise HTTPException(401, "sign in first")
@@ -47,6 +53,23 @@ async def current_user(request: Request) -> User:
         role=role,
         provider="oidc",
     )
+
+
+async def _cloudflare_user(request: Request, runtime: Runtime) -> User:
+    """Checked on every request: brine keeps no session of its own behind Cloudflare Access."""
+    assert runtime.access is not None
+    try:
+        email = await runtime.access.email(request.headers.get(TOKEN_HEADER))
+    except KeysUnavailable as exc:
+        log.error("%s", exc)
+        raise HTTPException(503, "brine can't reach Cloudflare to check sign-in") from exc
+    except AccessDenied as exc:
+        log.info("refused %s %s: %s", request.method, request.url.path, exc)
+        raise HTTPException(401, "sign in through Cloudflare Access") from exc
+    role = role_for(email, runtime.settings.roles, runtime.settings.auth)
+    if role is None:
+        raise HTTPException(401, "your account has no access to brine")
+    return User(email=email, name=email, role=role, provider="cloudflare_access")
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

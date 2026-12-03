@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.auth.cloudflare import CloudflareAccess, make_cloudflare_access
 from app.auth.oidc import OidcClient, make_oidc_client
 from app.bus import EventBus
 from app.config import Settings
@@ -52,6 +53,7 @@ class Runtime:
     collector: Collector
     session_secret: str = field(repr=False)
     oidc: OidcClient | None = field(default=None, repr=False)
+    access: CloudflareAccess | None = field(default=None, repr=False)
     # Short-lived results worth not recomputing on every request: key -> (monotonic time, value).
     memo: dict[str, tuple[float, Any]] = field(default_factory=dict, repr=False)
     _tasks: list[asyncio.Task[None]] = field(default_factory=list, repr=False)
@@ -75,6 +77,7 @@ class Runtime:
             collector,
             session_secret=await _session_secret(settings, sessions),
             oidc=make_oidc_client(settings.auth),
+            access=make_cloudflare_access(settings.auth),
         )
         if settings.auth.provider == "none":
             log.warning(

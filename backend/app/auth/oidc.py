@@ -46,6 +46,8 @@ def provider_name(auth: AuthConfig) -> str:
     """What the sign-in button calls the provider: configured, recognised, or its host."""
     if auth.display_name:
         return auth.display_name
+    if auth.provider == "cloudflare_access":
+        return "Cloudflare Access"
     host = auth.issuer.host if auth.issuer else None
     if not host:
         return "single sign-on"

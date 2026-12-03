@@ -128,7 +128,10 @@ function SignIn({ auth }: { auth: Settings['auth'] }) {
       ) : (
         <>
           <Row label="Method">
-            {auth.display_name} <span className="text-muted">(OpenID Connect)</span>
+            {auth.display_name}{' '}
+            <span className="text-muted">
+              ({auth.provider === 'cloudflare_access' ? 'checked on every request' : 'OpenID Connect'})
+            </span>
           </Row>
           <Row label="Issuer">
             <code className="font-mono break-all">{auth.issuer}</code>
@@ -139,12 +142,16 @@ function SignIn({ auth }: { auth: Settings['auth'] }) {
           <Row label="Roles" hint="Email patterns per role, under roles: in the config. Checked on every request.">
             {counts.length ? counts.join(' · ') : 'None set, so nobody can sign in'}
           </Row>
-          <Row label="Session length">{auth.session_hours} hours</Row>
+          <Row label="Session length">
+            {auth.provider === 'cloudflare_access'
+              ? 'Set in the Cloudflare Access application'
+              : `${auth.session_hours} hours`}
+          </Row>
         </>
       )}
       {me.data && (
         <Row label="You">
-          {me.data.provider === 'oidc' ? `${me.data.email} · ` : ''}
+          {me.data.provider !== 'none' ? `${me.data.email} · ` : ''}
           {ROLE_LABEL[me.data.role]}
         </Row>
       )}
