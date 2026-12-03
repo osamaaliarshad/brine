@@ -64,11 +64,13 @@ external_auth:
       - '@wheel':
         - config.values$      # reactors, nodegroups, saltgui_templates (only these are used)
         - key.finger$         # key fingerprints
+        - key.print$          # fingerprints that match the minion's own on Salt 3008
         - key.list_all$       # key states
         - minions.connected$  # presence polling (method: connected)
         - file_roots.list_env$  # States › Files
         - file_roots.read$
       - '@jobs'
+      - '@events'         # the event stream; Salt 3006.31, 3007.18, 3008.6 and later need it
 ```
 
 Salt reads each name as a regular expression that only has to match the start of the function's

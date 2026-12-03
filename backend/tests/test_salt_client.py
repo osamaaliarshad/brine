@@ -221,6 +221,16 @@ async def test_events_relogin_on_401(client: SaltApiClient) -> None:
     assert len([e async for e in client.events()]) == 2
 
 
+@respx.mock
+async def test_events_refused_after_a_fresh_login_asks_for_at_events(
+    client: SaltApiClient,
+) -> None:
+    respx.post(f"{API}/login").mock(side_effect=[login_ok("old"), login_ok("new")])
+    respx.get(f"{API}/events").mock(return_value=httpx.Response(401))
+    with pytest.raises(SaltApiForbidden, match="'@events'"):
+        [e async for e in client.events()]
+
+
 async def test_parse_sse_handles_multiline_data() -> None:
     async def lines() -> AsyncIterator[str]:
         for line in ['data: {"tag": "a",', 'data: "data": {"x": 1}}', ""]:

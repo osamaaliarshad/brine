@@ -32,6 +32,7 @@ from app.eventlog import EventLog
 from app.ingest import Changes, Ingest
 from app.salt.client import SaltApiAuthError, SaltApiError
 from app.salt.events import SaltEvent, parse_job_start_time
+from app.salt.fingerprints import key_fingerprints
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class SaltApi(Protocol):
     def events(self) -> AsyncIterator[SaltEvent]: ...
     async def runner(self, fun: str, **kwargs: Any) -> Any: ...
     async def wheel(self, fun: str, **kwargs: Any) -> Any: ...
+    async def permissions(self) -> list[Any]: ...
     async def local_async(
         self, tgt: str, fun: str, *, arg: list[Any] | None = None, tgt_type: str = "glob"
     ) -> str | None: ...
@@ -204,7 +206,7 @@ class Collector:
         await self._backfill_jobs()
 
     async def _sync_fingerprints(self, match: str) -> None:
-        finger = await self.client.wheel("key.finger", match=match)
+        finger = await key_fingerprints(self.client, match)
         if isinstance(finger, dict):
             self._publish(await self.ingest.fingerprints(finger))
 

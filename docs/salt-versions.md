@@ -47,6 +47,15 @@ better fix.
 - **3008:** hundreds of community modules were removed from Salt itself ("the great module
   migration"); some live on as separately installed extensions. Everything brine uses is still in
   core Salt, and CI would catch it if that changed.
+- **3008: the master's key fingerprints don't match the minion's.** `salt-key -f`/`-F` and
+  `wheel key.finger` hash the whole key, header lines included, while a minion's
+  `salt-call --local key.finger` (and its `master_finger` check) leave them out, as 3006 and 3007
+  do on both sides. With `key.print$` in its ACL, brine reads the keys and computes the
+  minion's kind of fingerprint on every version; without it, brine shows `key.finger`'s, which
+  won't match on 3008.
+- **3006.31, 3007.18, 3008.6 and later:** salt-api's event stream needs `'@events'` in the
+  account's `external_auth` entry (Salt's fix for CVE-2026-41865). Without it brine can still
+  poll, but it says it can't reach salt-api and names what to add.
 
 ## Mixed versions
 

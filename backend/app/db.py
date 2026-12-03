@@ -7,6 +7,7 @@ SQLite works out of the box (`sqlite:///data/brine.db`); Postgres via `postgresq
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Any
 
@@ -68,5 +69,13 @@ async def migrate(database: str) -> None:
     """Bring the schema up to date. Runs in a thread: alembic drives its own event loop."""
     url = async_url(database)
     if url.get_backend_name() == "sqlite" and url.database not in (None, "", ":memory:"):
-        Path(url.database).parent.mkdir(parents=True, exist_ok=True)
+        folder = Path(url.database).parent
+        folder.mkdir(parents=True, exist_ok=True)
+        if not os.access(folder, os.W_OK):
+            # A bind-mounted host folder keeps its host owner; brine's image runs as uid 10001.
+            raise RuntimeError(
+                f"brine can't write to {folder.resolve()}, where its database lives (it runs as "
+                f"uid {os.getuid()}). For a bind mount, run `chown {os.getuid()}` on the host "
+                "folder."
+            )
     await asyncio.to_thread(command.upgrade, alembic_config(database), "head")

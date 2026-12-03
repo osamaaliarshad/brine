@@ -4,7 +4,8 @@
 #     -v ./config.yaml:/config/config.yaml:ro -v brine-data:/data \
 #     ghcr.io/osamaaliarshad/brine:latest
 #
-# Or use docker-compose.yml. The database (SQLite by default) lives in /data.
+# Or use docker-compose.yml. The database (SQLite by default) lives in /data. brine runs as uid
+# 10001: a host folder bind-mounted at /data needs `chown 10001` first (a named volume doesn't).
 
 FROM node:24-slim AS frontend
 WORKDIR /src/frontend

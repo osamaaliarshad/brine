@@ -90,6 +90,9 @@ class FakeSaltApi:
         for event in batch:
             yield event
 
+    async def permissions(self) -> list[Any]:
+        return []  # no key.print: fingerprints come from key.finger
+
     async def wheel(self, fun: str, **kwargs: Any) -> Any:
         self.calls.append(("wheel", fun, kwargs))
         return self.responses[fun]

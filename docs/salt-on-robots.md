@@ -27,6 +27,12 @@ Pin: version 3008.*
 Pin-Priority: 1001' | sudo tee /etc/apt/preferences.d/salt-pin-1001
 ```
 
+For a fleet, pin the exact release instead (`Pin: version 3008.6`) and install that version
+(`sudo apt-get install salt-minion=3008.6`), so every robot runs what you tested and nothing
+moves until you change the pin. Point releases change behavior too: 3008.6 added the
+[`'@events'` requirement](salt-versions.md#version-differences-worth-knowing) to salt-api's
+event stream.
+
 The package starts the minion as soon as it's installed (and enables it at boot), so give it its
 master and ID before installing (pick a scheme first: section 2). Otherwise it starts with the
 defaults: a master called `salt`, and an ID guessed from the hostname.
@@ -173,8 +179,13 @@ updater, not `state.apply`.
 - **Accept keys by fingerprint.** Leave `auto_accept` off, and don't use `autosign_file` for
   robots: it trusts a minion by its ID alone. Accept on brine's Keys page after checking the
   fingerprint it shows against the robot's own (`sudo salt-call --local key.finger`). Setting
-  `master_finger` on each robot (from `salt-key -F master`, on the master) makes it refuse any
-  other master.
+  `master_finger` on each robot makes it refuse any other master. Take its value from the
+  master's public key, not from `salt-key -F master`, which gives a different fingerprint on
+  Salt 3008 ([salt-versions.md](salt-versions.md#version-differences-worth-knowing)):
+
+  ```bash
+  sed '1d;$d' /etc/salt/pki/master/master.pub | sha256sum | cut -d' ' -f1 | sed 's/../&:/g; s/:$//'
+  ```
 - **salt-api reachable only by brine,** over TLS, with brine's account limited to
   [its ACL](permissions-and-salt-acl.md). Salt matches function names in an ACL as a prefix, so
   end them with `$` (`cmd.run$`) to allow just that one. Checks let that account run any command

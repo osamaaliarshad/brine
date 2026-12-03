@@ -275,6 +275,15 @@ class SaltApiClient:
                 ) as resp:
                     if resp.status_code == 401 and attempt == 0:
                         continue
+                    if resp.status_code == 401:
+                        # A fresh token refused too: since Salt 3006.31, 3007.18 and 3008.6 the
+                        # event stream needs '@events' in the account's external_auth entry.
+                        raise SaltApiForbidden(
+                            "salt-api refused the event stream: add '@events' to brine's "
+                            "account in external_auth (Salt 3006.31, 3007.18, 3008.6 and later "
+                            "need it; see docs/permissions-and-salt-acl.md)",
+                            403,
+                        )
                     _raise_for_status(resp)
                     async for event in parse_sse(resp.aiter_lines()):
                         yield event

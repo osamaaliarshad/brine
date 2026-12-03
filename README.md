@@ -113,6 +113,9 @@ connected to; Issues says if something's off.
   when it starts. Any setting can also be set in `.env` as `BRINE__SECTION__KEY` (e.g.
   `BRINE__INVENTORY__REFRESH_HOURS=2`), which wins over `config.yaml`. After changing `.env`, run
   `docker compose up -d` instead: a restart keeps the old values.
+- **Keeping the database in a host folder** instead of the `brine-data` volume (say
+  `/srv/brine:/data`): brine runs as uid 10001, so give it the folder first,
+  `sudo chown 10001 /srv/brine`. Otherwise it stops at startup saying it can't write there.
 - **On the master itself,** point `salt_api.url` at `https://host.docker.internal:8000` (the
   compose file maps that name to the host). salt-api has to listen on more than `127.0.0.1` for
   a container to reach it.

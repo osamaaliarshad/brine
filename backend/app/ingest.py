@@ -158,7 +158,7 @@ class Ingest:
         return Changes(fleet=True, minions={mid})
 
     async def fingerprints(self, finger: dict[str, Any]) -> Changes:
-        """Apply `wheel key.finger` output: {"minions": {id: fp}, "minions_pre": {...}, ...}."""
+        """Apply key_fingerprints() output: {"minions": {id: fp}, "minions_pre": {...}, ...}."""
         flat = {
             mid: str(fp)
             for name in KEY_LIST_FIELDS

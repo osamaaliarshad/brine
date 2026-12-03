@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -64,3 +65,11 @@ async def test_naive_datetimes_are_rejected(tmp_path: Path) -> None:
         with pytest.raises(Exception, match="naive datetime"):
             await session.commit()
     await engine.dispose()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
+async def test_an_unwritable_database_folder_says_what_to_do(tmp_path: Path) -> None:
+    folder = tmp_path / "data"
+    folder.mkdir(mode=0o555)  # like a root-owned bind mount
+    with pytest.raises(RuntimeError, match=r"can't write to .*chown"):
+        await migrate(f"sqlite:///{folder / 'brine.db'}")

@@ -31,6 +31,7 @@ from app.models import Minion
 from app.runtime import Runtime
 from app.salt.acl import missing
 from app.salt.client import SaltApiError
+from app.salt.fingerprints import key_fingerprints
 from app.status import minion_status
 
 router = APIRouter()
@@ -57,13 +58,13 @@ def needs_typed_confirmation(action: str, state: str) -> bool:
 
 
 def _glob_literal(minion_id: str) -> str:
-    """key.finger takes an fnmatch pattern; make this one match only `minion_id`."""
+    """key.finger and key.print take an fnmatch pattern; make this one match only `minion_id`."""
     return "".join(f"[{c}]" if c in "*?[" else c for c in minion_id)
 
 
 async def _key_on_master(runtime: Runtime, minion_id: str) -> dict[str, Any]:
-    """`key.finger` for exactly this minion: {"minions_pre": {id: fingerprint}, ...}."""
-    finger = await runtime.client.wheel("key.finger", match=_glob_literal(minion_id))
+    """The fingerprint of exactly this minion's key: {"minions_pre": {id: fingerprint}, ...}."""
+    finger = await key_fingerprints(runtime.client, _glob_literal(minion_id))
     found: dict[str, Any] = {}
     for name in KEY_LIST_FIELDS:
         fingerprint = ((finger or {}).get(name) or {}).get(minion_id)
