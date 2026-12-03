@@ -58,10 +58,10 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
   })
 }
 
-export async function signOut(): Promise<void> {
+export async function signOut(logoutUrl?: string | null): Promise<void> {
   try {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: CSRF_HEADERS })
   } finally {
-    window.location.assign('/login')
+    window.location.assign(logoutUrl ?? '/login')
   }
 }

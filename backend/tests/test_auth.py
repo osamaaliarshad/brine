@@ -106,7 +106,11 @@ def test_everything_needs_a_user_except_sign_in_and_health(client: TestClient) -
     ]:
         assert client.get(path).status_code == 401, path
     assert client.get("/api/healthz").status_code == 200
-    assert client.get("/api/auth/info").json() == {"provider": "oidc", "display_name": "Google"}
+    assert client.get("/api/auth/info").json() == {
+        "provider": "oidc",
+        "display_name": "Google",
+        "logout_url": None,
+    }
     assert client.get("/api/auth/me").status_code == 401
 
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **Sign-in through Cloudflare Access** (`auth.provider: cloudflare_access`): behind a
+  Cloudflare Access application, brine checks the identity Cloudflare signs onto each request,
+  so people sign in once. See docs/oidc-providers.md.
+
 ## [0.1.0] - 2026-10-22
 
 The first release: a web UI for an existing salt-master and salt-api, covering what SaltGUI does,

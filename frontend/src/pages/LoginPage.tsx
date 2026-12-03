@@ -35,6 +35,12 @@ export function LoginPage() {
             {ERRORS[error] ?? ERRORS.failed}
           </p>
         )}
+        {info.data?.provider === 'cloudflare_access' && (
+          <p className="mt-6 text-left text-sm text-muted">
+            brine signs you in through Cloudflare Access. If you're here, you opened brine without going
+            through it, or your account has no role in brine's config.
+          </p>
+        )}
         <a
           href={`/api/auth/login?next=${encodeURIComponent(next)}`}
           aria-disabled={!info.data}

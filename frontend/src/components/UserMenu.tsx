@@ -1,6 +1,7 @@
 import { ChevronUp, LogOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { signOut } from '@/api/client'
+import { useAuthInfo } from '@/api/queries'
 import type { User } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { initials } from '@/lib/initials'
@@ -10,6 +11,7 @@ const ROLE_LABEL = { viewer: 'Viewer', operator: 'Operator', admin: 'Admin' } as
 /** Who's signed in, at the bottom of the sidebar (like the mockup), with Sign out. */
 export function UserMenu({ user, collapsed }: { user: User; collapsed: boolean }) {
   const [open, setOpen] = useState(false)
+  const authInfo = useAuthInfo()
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -67,14 +69,14 @@ export function UserMenu({ user, collapsed }: { user: User; collapsed: boolean }
         >
           <div className="px-2 py-1.5">
             <div className="truncate text-sm font-medium">{user.name}</div>
-            {user.provider === 'oidc' && <div className="truncate text-xs text-muted">{user.email}</div>}
+            {user.provider !== 'none' && <div className="truncate text-xs text-muted">{user.email}</div>}
             <div className="mt-1 text-xs text-muted">Role: {ROLE_LABEL[user.role]}</div>
           </div>
-          {user.provider === 'oidc' && (
+          {user.provider !== 'none' && (
             <button
               type="button"
               role="menuitem"
-              onClick={() => void signOut()}
+              onClick={() => void signOut(authInfo.data?.logout_url)}
               className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-surface-2"
             >
               <LogOut className="size-4" aria-hidden />

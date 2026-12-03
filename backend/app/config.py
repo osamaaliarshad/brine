@@ -60,13 +60,19 @@ Role = Literal["viewer", "operator", "admin"]
 
 class AuthConfig(_Strict):
     """Sign-in. ``oidc`` (any OpenID Connect provider) is the default and must be configured;
-    ``none`` turns sign-in off and treats every visitor as ``anonymous_role``: for the demo
-    fleet or a laptop only, and brine says so on every page."""
+    ``cloudflare_access`` trusts the identity Cloudflare Access signs onto each request (brine
+    must then be reachable only through Cloudflare's tunnel); ``none`` turns sign-in off and
+    treats every visitor as ``anonymous_role``: for the demo fleet or a laptop only, and brine
+    says so on every page."""
 
-    provider: Literal["oidc", "none"] = "oidc"
+    provider: Literal["oidc", "cloudflare_access", "none"] = "oidc"
     issuer: HttpUrl | None = None
     client_id: str | None = None
     client_secret: SecretStr | None = None
+    # Cloudflare Access: the Zero Trust team domain (e.g. example.cloudflareaccess.com) and the
+    # Access application's Application Audience (AUD) tag.
+    team_domain: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+    aud: str | None = None
     # What the sign-in button says, e.g. "Google". Derived from the issuer when unset.
     display_name: str | None = None
     # If set, only these email domains can sign in at all (checked before roles).
@@ -86,6 +92,11 @@ class AuthConfig(_Strict):
                 "sign-in is not configured: set auth.issuer, auth.client_id and "
                 "auth.client_secret (see docs/oidc-providers.md), or set auth.provider: none "
                 "to run without sign-in (demo or local use only)"
+            )
+        if self.provider == "cloudflare_access" and not (self.team_domain and self.aud):
+            raise ValueError(
+                "Cloudflare Access sign-in needs auth.team_domain and auth.aud "
+                "(see docs/oidc-providers.md)"
             )
         return self
 

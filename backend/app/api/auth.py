@@ -25,8 +25,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class AuthInfo(BaseModel):
-    provider: str  # "oidc" or "none"
+    provider: str  # "oidc", "cloudflare_access" or "none"
     display_name: str  # for the sign-in button
+    # Where signing out ends up: Cloudflare Access's own logout, which ends its session too.
+    logout_url: str | None = None
 
 
 def safe_next(value: str | None) -> str:
@@ -49,11 +51,16 @@ def _client_ip(request: Request) -> str | None:
 @router.get("/info", response_model=AuthInfo)
 async def info(runtime: RuntimeDep) -> AuthInfo:
     auth = runtime.settings.auth
-    return AuthInfo(provider=auth.provider, display_name=provider_name(auth))
+    logout_url = runtime.access.logout_url if runtime.access else None
+    return AuthInfo(provider=auth.provider, display_name=provider_name(auth), logout_url=logout_url)
 
 
 @router.get("/login")
 async def login(request: Request, runtime: RuntimeDep, next: str | None = None) -> Response:
+    if runtime.access is not None:
+        # Cloudflare Access signs people in before they reach brine: send them through it.
+        base = str(runtime.settings.public_url).rstrip("/") if runtime.settings.public_url else ""
+        return RedirectResponse(base + safe_next(next), status_code=303)
     if runtime.oidc is None:  # sign-in is off: nothing to do
         return RedirectResponse(safe_next(next), status_code=303)
     request.session["next"] = safe_next(next)

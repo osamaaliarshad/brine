@@ -353,7 +353,7 @@ export type Settings = {
   retention: { jobs_days: number; history_days: number; audit_days: number }
   database: { backend: string; url: string }
   auth: {
-    provider: 'oidc' | 'none'
+    provider: AuthProvider
     issuer: string | null
     display_name: string
     configured: boolean
@@ -554,10 +554,13 @@ export type User = {
   name: string
   picture: string | null
   role: Role
-  provider: 'oidc' | 'none'
+  provider: AuthProvider
 }
 
-export type AuthInfo = { provider: 'oidc' | 'none'; display_name: string }
+export type AuthProvider = 'oidc' | 'cloudflare_access' | 'none'
+
+/** logout_url: where signing out ends up (Cloudflare Access's logout); null means brine's /login. */
+export type AuthInfo = { provider: AuthProvider; display_name: string; logout_url: string | null }
 
 export type AuditEntry = {
   id: number
