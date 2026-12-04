@@ -8,10 +8,13 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
+from sqlalchemy import select
 
+from app.audit import record
 from app.auth.cloudflare import TOKEN_HEADER, AccessDenied, KeysUnavailable
 from app.auth.roles import at_least, role_for
 from app.config import Role
+from app.models import AuditEntry
 from app.runtime import Runtime
 
 SESSION_USER = "user"
@@ -59,7 +62,7 @@ async def _cloudflare_user(request: Request, runtime: Runtime) -> User:
     """Checked on every request: brine keeps no session of its own behind Cloudflare Access."""
     assert runtime.access is not None
     try:
-        email = await runtime.access.email(request.headers.get(TOKEN_HEADER))
+        email, iat = await runtime.access.identity(request.headers.get(TOKEN_HEADER))
     except KeysUnavailable as exc:
         log.error("%s", exc)
         raise HTTPException(503, "brine can't reach Cloudflare to check sign-in") from exc
@@ -69,7 +72,48 @@ async def _cloudflare_user(request: Request, runtime: Runtime) -> User:
     role = role_for(email, runtime.settings.roles, runtime.settings.auth)
     if role is None:
         raise HTTPException(401, "your account has no access to brine")
+    await _record_cloudflare_sign_in(runtime, email, iat, role, request)
     return User(email=email, name=email, role=role, provider="cloudflare_access")
+
+
+async def _record_cloudflare_sign_in(
+    runtime: Runtime, email: str, iat: int | None, role: Role, request: Request
+) -> None:
+    """Cloudflare does the sign-in, so brine logs auth.login the first time it sees a new
+    Cloudflare session (a new `iat`) for someone. The last one logged comes from the audit log
+    after a restart, so restarting brine doesn't log everyone in again."""
+    access = runtime.access
+    assert access is not None
+    if iat is None or access.recorded_sessions.get(email) == iat:
+        return
+    async with access.record_lock:  # a page load sends several requests at once
+        if email not in access.recorded_sessions:
+            access.recorded_sessions[email] = await _last_recorded_session(runtime, email)
+        if access.recorded_sessions[email] == iat:
+            return
+        await record(
+            runtime.sessions,
+            actor=email,
+            action="auth.login",
+            detail={
+                "role": role,
+                "ip": request.client.host if request.client else None,
+                "session": iat,
+            },
+        )
+        access.recorded_sessions[email] = iat
+
+
+async def _last_recorded_session(runtime: Runtime, email: str) -> int | None:
+    async with runtime.sessions() as s:
+        detail = await s.scalar(
+            select(AuditEntry.detail)
+            .where(AuditEntry.actor == email, AuditEntry.action == "auth.login")
+            .order_by(AuditEntry.id.desc())
+            .limit(1)
+        )
+    session = detail.get("session") if isinstance(detail, dict) else None
+    return session if isinstance(session, int) else None
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

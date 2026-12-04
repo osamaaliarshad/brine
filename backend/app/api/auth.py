@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from app.api.deps import RuntimeDep
 from app.audit import record
+from app.auth.cloudflare import TOKEN_HEADER, AccessDenied, KeysUnavailable
 from app.auth.oidc import provider_name
 from app.auth.roles import role_for
 from app.auth.users import SESSION_USER, User, current_user
@@ -119,8 +120,14 @@ async def callback(request: Request, runtime: RuntimeDep) -> Response:
 @router.post("/logout", status_code=204)
 async def logout(request: Request, runtime: RuntimeDep) -> Response:
     user = request.session.get(SESSION_USER)
-    if isinstance(user, dict) and user.get("email"):
-        await record(runtime.sessions, actor=str(user["email"]), action="auth.logout")
+    email = user.get("email") if isinstance(user, dict) else None
+    if runtime.access is not None:  # no session of brine's: the Cloudflare token says who
+        try:
+            email, _ = await runtime.access.identity(request.headers.get(TOKEN_HEADER))
+        except (AccessDenied, KeysUnavailable):
+            email = None
+    if email:
+        await record(runtime.sessions, actor=str(email), action="auth.logout")
     request.session.clear()
     return Response(status_code=204)
 

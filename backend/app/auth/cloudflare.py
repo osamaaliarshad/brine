@@ -52,6 +52,9 @@ class CloudflareAccess:
         self._keys: KeySet | None = None
         self._fetched_at = -math.inf
         self._lock = asyncio.Lock()
+        # email -> iat of the session last recorded as auth.login (see auth/users.py)
+        self.recorded_sessions: dict[str, int | None] = {}
+        self.record_lock = asyncio.Lock()
 
     async def _key_set(self, refresh: bool = False) -> KeySet:
         async with self._lock:
@@ -70,8 +73,9 @@ class CloudflareAccess:
             self._keys, self._fetched_at = keys, time.monotonic()
             return keys
 
-    async def email(self, token: str | None) -> str:
-        """The verified email in `token`, or AccessDenied."""
+    async def identity(self, token: str | None) -> tuple[str, int | None]:
+        """The verified email in `token` and when Cloudflare signed them in (`iat`), or
+        AccessDenied. Every request of one Cloudflare session carries the same `iat`."""
         if not token:
             raise AccessDenied("no Cloudflare Access token")
         try:
@@ -91,7 +95,8 @@ class CloudflareAccess:
         if not isinstance(email, str) or not email:
             # A service token signs requests with a common_name, not a person's email.
             raise AccessDenied("Cloudflare Access token has no email")
-        return email
+        iat = decoded.claims.get("iat")
+        return email, iat if isinstance(iat, int) else None
 
 
 def make_cloudflare_access(auth: AuthConfig) -> CloudflareAccess | None:

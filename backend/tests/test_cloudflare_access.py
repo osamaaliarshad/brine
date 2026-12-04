@@ -176,3 +176,41 @@ def test_config_needs_team_domain_and_aud() -> None:
         parse_config(base + f"  team_domain: {TEAM}\n", {})
     with pytest.raises(ConfigError):
         parse_config(base + f"  team_domain: https://{TEAM}\n  aud: x\n", {})
+
+
+def sign_ins_and_outs(c: TestClient, cf: FakeCloudflare) -> list[tuple[str, str]]:
+    headers = {TOKEN_HEADER: cf.token(email="boss@example.com", iat=1)}  # admin, to read it
+    entries = c.get("/api/audit", params={"action": "auth."}, headers=headers).json()["entries"]
+    return [
+        (e["action"], e["actor"]) for e in reversed(entries) if e["actor"] != "boss@example.com"
+    ]
+
+
+def test_a_sign_in_is_recorded_once_per_cloudflare_session(
+    client: TestClient, cf: FakeCloudflare
+) -> None:
+    now = int(time.time())
+    for _ in range(3):
+        assert me(client, cf.token(iat=now)).status_code == 200
+    assert sign_ins_and_outs(client, cf) == [("auth.login", "alice@example.com")]
+    # brine restarts: the last sign-in comes from the audit log, not logged again
+    client.app.state.runtime.access = CloudflareAccess(TEAM, AUD, fetch_keys=cf.fetch)  # type: ignore[attr-defined]
+    assert me(client, cf.token(iat=now)).status_code == 200
+    assert sign_ins_and_outs(client, cf) == [("auth.login", "alice@example.com")]
+    # signing in through Cloudflare again starts a new session
+    assert me(client, cf.token(iat=now + 5)).status_code == 200
+    assert sign_ins_and_outs(client, cf) == [("auth.login", "alice@example.com")] * 2
+
+
+def test_sign_out_is_recorded_from_the_cloudflare_token(
+    client: TestClient, cf: FakeCloudflare
+) -> None:
+    csrf = {"X-Requested-With": "brine"}
+    assert (
+        client.post("/api/auth/logout", headers=csrf | {TOKEN_HEADER: cf.token()}).status_code
+        == 204
+    )
+    assert (
+        client.post("/api/auth/logout", headers=csrf | {TOKEN_HEADER: "forged"}).status_code == 204
+    )
+    assert sign_ins_and_outs(client, cf) == [("auth.logout", "alice@example.com")]

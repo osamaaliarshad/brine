@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] - 2026-12-04
+
+- **Sign-ins and sign-outs through Cloudflare Access reach the audit log.** brine records
+  `auth.login` once per Cloudflare session (not on every request, and not again after a
+  restart), and `auth.logout` with the email Cloudflare signed onto the request.
+
 ## [0.3.0] - 2026-12-04
 
 - **The Salt master's version** shows in Settings › Server, and Issues flags minions on another
