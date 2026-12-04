@@ -43,6 +43,7 @@ async def status(request: Request, runtime: RuntimeDep, session: SessionDep) -> 
             since=collector.since,
             error=collector.error,
             last_event_at=collector.last_event_at,
+            master_version=collector.master_version,
         ),
         presence_method_configured=runtime.settings.presence.method,
         presence=await presence_info(session),

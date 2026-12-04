@@ -67,6 +67,7 @@ class CollectorStatus:
     last_event_at: datetime | None = None
     error: str | None = None
     presence_method: str | None = None  # what's actually providing presence right now
+    master_version: str | None = None  # the master's Salt version, from runner manage.versions
 
 
 class _StreamEnded(Exception):
@@ -156,6 +157,7 @@ class Collector:
             helpers = [
                 asyncio.create_task(self._presence_loop(), name="presence-poll"),
                 asyncio.create_task(self._grains_loop(), name="grains-refresh"),
+                asyncio.create_task(self._read_master_version(), name="master-version"),
             ]
             while True:
                 item = await queue.get()
@@ -209,6 +211,19 @@ class Collector:
         finger = await key_fingerprints(self.client, match)
         if isinstance(finger, dict):
             self._publish(await self.ingest.fingerprints(finger))
+
+    async def _read_master_version(self) -> None:
+        """Once per connection: a master upgrade restarts salt-api, so brine reconnects. Off the
+        sync path because manage.versions also pings every minion."""
+        try:
+            result = await self.client.runner("manage.versions")
+        except SaltApiError as exc:
+            log.info("can't read the master's Salt version: %s", exc)
+            return
+        version = result.get("Master") if isinstance(result, dict) else None
+        if isinstance(version, str) and version != self.status.master_version:
+            self.status.master_version = version
+            self.bus.publish({"type": "status"})
 
     def _grains_due(self) -> timedelta:
         """How long until the fleet's grains are due a refresh (zero or less: now)."""

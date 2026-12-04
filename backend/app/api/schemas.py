@@ -581,6 +581,7 @@ class SaltApiStatus(BaseModel):
     since: datetime | None
     error: str | None
     last_event_at: datetime | None
+    master_version: str | None  # None until brine has read it (runner manage.versions)
 
 
 class SystemStatus(BaseModel):

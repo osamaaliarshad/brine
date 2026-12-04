@@ -50,6 +50,7 @@ class FakeSaltApi:
                 "local": {"master.pem": "ff:ff"},
             },
             "manage.status": {"up": ["rover-01", "rover-02"], "down": []},
+            "manage.versions": {"Up to date": {"rover-01": "3008.6"}, "Master": "3008.6"},
             "cache.grains": {"rover-02": {"os": "Debian", "cached": True}},
             "jobs.list_jobs": {
                 "20261020100000000000": {
@@ -656,3 +657,13 @@ async def test_a_persons_job_is_credited_with_brines_read_after_it(
     assert (change.jid, change.user) == ("701", "alice")
     read = await read_of(sessions)
     assert read.wanted_at is None and read.after_at is None
+
+
+async def test_reads_the_masters_salt_version(make_collector: Any) -> None:
+    api = FakeSaltApi([])
+    collector = make_collector(api)
+    await collector._read_master_version()
+    assert collector.status.master_version == "3008.6"
+    api.responses["manage.versions"] = "not allowed"  # salt-api's answer when the ACL refuses
+    await collector._read_master_version()
+    assert collector.status.master_version == "3008.6"  # kept

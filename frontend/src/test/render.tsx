@@ -59,6 +59,7 @@ export function systemStatus(patch: Partial<SystemStatus['salt_api']> = {}): Sys
       since: ago(600),
       error: null,
       last_event_at: ago(5),
+      master_version: '3006.28',
       ...patch,
     },
     presence_method_configured: 'auto',

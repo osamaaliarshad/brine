@@ -342,6 +342,9 @@ export function SettingsPage() {
 
               <Section title="Server">
                 <Row label="Version">{s.version}</Row>
+                <Row label="Salt master" hint="Minions on another Salt version show on Issues.">
+                  {status.data?.salt_api.master_version ?? 'not known yet'}
+                </Row>
                 <Row label="Database">
                   {s.database.backend} · <code className="font-mono break-all">{s.database.url}</code>
                 </Row>

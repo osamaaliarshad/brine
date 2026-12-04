@@ -52,6 +52,8 @@ export type SystemStatus = {
     since: string | null
     error: string | null
     last_event_at: string | null
+    /** The master's Salt version; null until brine has read it (runner manage.versions). */
+    master_version: string | null
   }
   presence_method_configured: string
   presence: PresenceInfo

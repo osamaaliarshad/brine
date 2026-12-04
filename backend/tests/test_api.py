@@ -540,6 +540,21 @@ def test_issues(api: Api) -> None:
     assert severities == sorted(severities, key=["critical", "warning", "info"].index)
 
 
+def test_minions_on_another_salt_version_than_the_master(api: Api) -> None:
+    api.seed(api.ingest.keys, {"minions": ["a", "b", "c"]})
+    for mid, version in [("a", "3008.6"), ("b", "3008.10"), ("c", "3006.31")]:
+        api.seed(api.ingest.grains, mid, {"saltversion": version}, at=NOW, source="minion")
+    api.client.app.state.runtime.collector.status.master_version = "3008.6"  # type: ignore[attr-defined]
+
+    by_key = {i["key"]: i for i in api.get("/api/issues")}
+    assert "version:a" not in by_key
+    assert by_key["version:b"]["severity"] == "warning"  # 3008.10 > 3008.6, not as text
+    assert by_key["version:b"]["title"] == "b runs Salt 3008.10, newer than the master"
+    assert by_key["version:c"]["severity"] == "info"
+    assert "The master runs 3008.6." in by_key["version:c"]["detail"]
+    assert api.get("/api/status")["salt_api"]["master_version"] == "3008.6"
+
+
 def test_presence_blind_minions_are_stale_not_offline(api: Api) -> None:
     seed_fleet(api)  # a online, b offline
     api.seed(api.ingest.presence_blind, {"a": {"ipv4": ["10.0.0.1"]}})  # b has no cached IPs

@@ -8,6 +8,7 @@ issue.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -41,6 +42,11 @@ Severity = Literal["critical", "warning", "info"]
 
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _salt_release(version: str) -> tuple[int, ...]:
+    """'3008.6' -> (3008, 6); a suffix such as rc1 is ignored."""
+    return tuple(int(m.group()) for m in (re.match(r"\d+", p) for p in version.split(".")) if m)
 
 
 def _fingerprint(*parts: object) -> str:
@@ -275,8 +281,30 @@ async def current_issues(runtime: RuntimeDep, session: SessionDep) -> list[Issue
 
     # --- Salt versions -----------------------------------------------------------------------
     versions = {m.id: grain_value(m.grains, "saltversion") for m in accepted if m.grains}
+    master = collector.master_version
     counts = Counter(v for v in versions.values() if v)
-    if len(counts) > 1:
+    if master:
+        # A minion newer than its master isn't supported; an older one usually works.
+        for mid, version in sorted(versions.items()):
+            if not version or _salt_release(version) == _salt_release(master):
+                continue
+            newer = _salt_release(version) > _salt_release(master)
+            found.append(
+                _issue(
+                    f"version:{mid}",
+                    "warning" if newer else "info",
+                    f"{mid} runs Salt {version}, {'newer' if newer else 'older'} than the master",
+                    f"The master runs {master}. "
+                    + (
+                        "A minion newer than its master isn't supported: upgrade the master "
+                        f"first, or pin {mid} to {master}."
+                        if newer
+                        else "Older minions usually work; upgrade it to match when you can."
+                    ),
+                    minion_id=mid,
+                )
+            )
+    elif len(counts) > 1:  # the master's version unknown (manage.versions not allowed)
         common, _ = counts.most_common(1)[0]
         for mid, version in sorted(versions.items()):
             if version and version != common:

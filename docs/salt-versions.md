@@ -61,7 +61,11 @@ better fix.
 
 Real fleets often have minions on an older release than the master. Most of what brine shows
 comes through the master (keys, job returns, cached grains, presence), so the master's version is
-what matters most. The minion page's live tabs (pillar, beacons, schedules, mine) call functions
+what matters most. Settings › Server shows the master's version (runner `manage.versions`, read
+each time brine connects), and Issues flags each minion on another version: newer than the master
+as a warning, since that isn't supported, older as information. If brine's account may not run
+`manage.versions`, Issues falls back to flagging minions that differ from most of the fleet.
+The minion page's live tabs (pillar, beacons, schedules, mine) call functions
 on the minion itself; those exist in every supported release. Testing a master with older minions
 in CI is planned.
 

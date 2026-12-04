@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0] - 2026-12-04
+
+- **The Salt master's version** shows in Settings › Server, and Issues flags minions on another
+  version than the master: newer as a warning (a minion newer than its master isn't supported),
+  older as information. Without `manage.versions` in brine's ACL, Issues still flags minions that
+  differ from most of the fleet.
+
 ## [0.2.0] - 2026-12-02
 
 Sign-in through Cloudflare Access, and fixes for Salt 3008.6 and 3006.31, found running brine
