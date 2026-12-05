@@ -1,12 +1,13 @@
-import { ChevronLeft, TerminalSquare } from 'lucide-react'
+import { ChevronLeft, RefreshCw, TerminalSquare } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '@/api/client'
-import { useCapabilities, useMe, useMinion } from '@/api/queries'
+import { useCapabilities, useMe, useMinion, useRefreshGrains } from '@/api/queries'
 import type { KeyState, MinionDetail } from '@/api/types'
 import { KeyActionDialog, type KeyActionTarget } from '@/components/KeyActionDialog'
 import { Card } from '@/components/ui'
 import { Tabs } from '@/components/Tabs'
+import { cn } from '@/lib/cn'
 import { grainsAsOf } from '@/lib/freshness'
 import { type TabDef, useTab } from '@/lib/useTab'
 import { formatAbsolute, formatRelative, useNow } from '@/lib/time'
@@ -81,6 +82,7 @@ export function MinionPage() {
   const canManage = isAdmin && capabilities.data?.manage_keys.allowed !== false
   const canRun = !!capabilities.data?.commands.length
   const [target, setTarget] = useState<KeyActionTarget | null>(null)
+  const refreshGrains = useRefreshGrains(id)
   const keyState = minion && minion.key_state in ACTIONS_FOR ? (minion.key_state as KeyState) : null
 
   const subtitle = minion
@@ -106,7 +108,19 @@ export function MinionPage() {
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {refreshGrains.isError && <p className="text-sm text-danger">{refreshGrains.error.message}</p>}
+          {!!role && role !== 'viewer' && minion?.status === 'online' && (
+            <button
+              type="button"
+              onClick={() => refreshGrains.mutate()}
+              disabled={refreshGrains.isPending}
+              className="flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm hover:bg-surface-2 disabled:opacity-60"
+            >
+              <RefreshCw className={cn('size-4 text-muted', refreshGrains.isPending && 'animate-spin')} aria-hidden />
+              {refreshGrains.isPending ? 'Refreshing grains…' : 'Refresh grains'}
+            </button>
+          )}
           {canRun && minion?.key_state === 'accepted' && (
             <Link
               to={`/run?type=list&target=${encodeURIComponent(id)}`}

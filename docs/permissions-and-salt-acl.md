@@ -51,6 +51,7 @@ external_auth:
         - mine.valid$         # minion › Mine
         - state.show_top$     # States › Top file
         - saltutil.running$
+        - saltutil.refresh_grains$  # minion › Refresh grains (operators and admins)
       - '@runner':
         - jobs.active$        # jobs still running
         - jobs.list_job$      # backfilling job results from the job cache

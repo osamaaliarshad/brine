@@ -9,15 +9,15 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.deps import RuntimeDep, SessionDep
 from app.api.fleet import reachable
 from app.api.schemas import LiveView
 from app.audit import record
-from app.auth.users import CurrentUser
+from app.auth.users import CurrentUser, require_role
 from app.models import Minion
-from app.salt.client import SaltApiError
+from app.salt.client import SaltApiError, SaltApiForbidden
 
 router = APIRouter()
 
@@ -67,3 +67,41 @@ async def live_view(
     return LiveView(
         kind=kind, function=fun, fetched_at=fetched_at, answered=True, data=result[minion_id]
     )
+
+
+@router.post(
+    "/minions/{minion_id}/grains/refresh",
+    status_code=204,
+    dependencies=[Depends(require_role("operator"))],
+)
+async def refresh_grains(
+    minion_id: str,
+    runtime: RuntimeDep,
+    session: SessionDep,
+    user: CurrentUser,
+) -> None:
+    """Have an online minion re-read its grains (custom grain modules too), and store them."""
+    if await session.get(Minion, minion_id) is None:
+        raise HTTPException(404, f"no minion {minion_id!r}")
+    ask, _ = await reachable(runtime, session)
+    if minion_id not in ask:
+        raise HTTPException(409, f"{minion_id} is offline")
+    try:
+        # One after the other: grains.items run alongside would read the old grains.
+        for fun in ("saltutil.refresh_grains", "grains.items"):
+            result = await runtime.client.local(
+                minion_id, fun, tgt_type="list", salt_timeout=LIVE_TIMEOUT_SECONDS
+            )
+            if minion_id not in result:
+                raise HTTPException(504, f"{minion_id} didn't answer {fun}")
+    except SaltApiForbidden as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except SaltApiError as exc:
+        raise HTTPException(502, f"salt-api: {exc}") from exc
+    grains = result[minion_id]
+    if isinstance(grains, dict):
+        changes = await runtime.ingest.grains(
+            minion_id, grains, at=datetime.now(UTC), source="minion"
+        )
+        runtime.bus.publish_changes(changes)
+    await record(runtime.sessions, actor=user.email, action="grains.refresh", target=minion_id)

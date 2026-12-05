@@ -709,6 +709,45 @@ describe('MinionPage', () => {
     expect(await screen.findByText(/is offline, so brine didn't ask it/)).toBeInTheDocument()
   })
 
+  it('refreshes grains on an online minion, for operators only', async () => {
+    const user = userEvent.setup()
+    const me = (role: string) => ({ email: 'o@example.com', name: 'O', picture: null, role, provider: 'oidc' })
+    let calls = 0
+    const answers: unknown[] = [
+      new Response(null, { status: 204 }),
+      new Response(JSON.stringify({ detail: "brine's Salt account isn't allowed to run saltutil.refresh_grains" }), { status: 403 }),
+    ]
+    api({
+      '/api/auth/me': me('operator'),
+      '/api/minions/rover-01/grains/refresh': () => {
+        calls++
+        return answers.shift()
+      },
+    })
+    renderApp('/minions/rover-01')
+    await user.click(await screen.findByRole('button', { name: 'Refresh grains' }))
+    await waitFor(() => expect(calls).toBe(1))
+    await user.click(screen.getByRole('button', { name: 'Refresh grains' }))
+    expect(await screen.findByText(/isn't allowed to run saltutil.refresh_grains/)).toBeInTheDocument()
+  })
+
+  it('offers no grains refresh to viewers', async () => {
+    api({ '/api/auth/me': { email: 'v@example.com', name: 'V', picture: null, role: 'viewer', provider: 'oidc' } })
+    renderApp('/minions/rover-01')
+    await screen.findByText('10.0.0.11 · Debian 12 · Salt 3006.28')
+    expect(screen.queryByRole('button', { name: 'Refresh grains' })).toBeNull()
+  })
+
+  it('offers no grains refresh for an offline minion', async () => {
+    api({
+      '/api/auth/me': { email: 'o@example.com', name: 'O', picture: null, role: 'operator', provider: 'oidc' },
+      '/api/minions/rover-01': { ...DETAIL, status: 'offline' },
+    })
+    renderApp('/minions/rover-01')
+    await screen.findByText('10.0.0.11 · Debian 12 · Salt 3006.28')
+    expect(screen.queryByRole('button', { name: 'Refresh grains' })).toBeNull()
+  })
+
   it('explains an unknown minion', async () => {
     mockApi({ '/api/status': systemStatus() })
     renderApp('/minions/ghost')

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-05
+
+- **Refresh grains** on a minion's page (operators and admins, online minions only): the
+  minion re-reads its grains, custom grain modules included, and brine stores them at once.
+  brine's Salt account needs `saltutil.refresh_grains$`; see docs/permissions-and-salt-acl.md.
+
 ## [0.3.1] - 2026-12-04
 
 - **Sign-ins and sign-outs through Cloudflare Access reach the audit log.** brine records

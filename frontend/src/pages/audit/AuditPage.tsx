@@ -12,6 +12,7 @@ const ACTIONS: Record<string, string> = {
   'auth.login_denied': 'Sign-in refused',
   'auth.logout': 'Signed out',
   'pillar.view': 'Viewed pillar',
+  'grains.refresh': 'Refreshed grains',
   'key.accept': 'Accepted key',
   'key.reject': 'Rejected key',
   'key.delete': 'Deleted key',

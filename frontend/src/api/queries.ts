@@ -247,6 +247,16 @@ export function useKeyAction() {
   })
 }
 
+export function useRefreshGrains(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => postJson<void>(`/api/minions/${enc(id)}/grains/refresh`, {}),
+    onSuccess: () => {
+      for (const queryKey of [['minion'], queryKeys.fleet]) void client.invalidateQueries({ queryKey })
+    },
+  })
+}
+
 export function useReactors(enabled: boolean) {
   return useQuery({
     queryKey: ['reactors'],

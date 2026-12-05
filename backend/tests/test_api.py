@@ -4,15 +4,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import parse_config
 from app.ingest import Ingest
 from app.main import create_app
-from app.salt.client import SaltApiUnavailable
+from app.salt.client import SaltApiForbidden, SaltApiUnavailable
 
 NOW = datetime.now(UTC)
+CSRF = {"X-Requested-With": "brine"}
 
 GRAINS = {
     "os": "Debian",
@@ -628,3 +630,38 @@ def test_grain_values_groups_the_fleet(api: Api) -> None:
     nested = api.get("/api/grains/values", grain="hw:model")["values"]
     assert [v["text"] for v in nested] == ["R2", "D1"]
     assert api.client.get("/api/grains/values").status_code == 422
+
+
+class FakeGrainsClient(FakeLiveClient):
+    async def local(self, tgt: str, fun: str, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append((tgt, fun, kwargs))
+        return {tgt: True} if fun == "saltutil.refresh_grains" else {tgt: {"os": "Ubuntu"}}
+
+
+def test_refresh_grains_refreshes_then_stores_them(api: Api) -> None:
+    seed_fleet(api)
+    fake = FakeGrainsClient({})
+    use_live_client(api, fake)
+    assert api.client.post("/api/minions/a/grains/refresh", headers=CSRF).status_code == 204
+    assert [fun for _, fun, _ in fake.calls] == ["saltutil.refresh_grains", "grains.items"]
+    assert api.get("/api/minions/a")["grains"] == {"os": "Ubuntu"}
+    entries = api.get("/api/audit", action="grains.")["entries"]
+    assert [(e["action"], e["target"]) for e in entries] == [("grains.refresh", "a")]
+
+
+def test_refresh_grains_errors(api: Api) -> None:
+    seed_fleet(api)
+
+    def post(mid: str) -> httpx.Response:
+        resp: httpx.Response = api.client.post(f"/api/minions/{mid}/grains/refresh", headers=CSRF)
+        return resp
+
+    assert post("nope").status_code == 404
+    assert post("b").status_code == 409  # offline
+    use_live_client(api, FakeLiveClient({}))
+    assert post("a").status_code == 504  # didn't answer
+    use_live_client(
+        api, FakeLiveClient(SaltApiForbidden("brine's Salt account isn't allowed", 403))
+    )
+    resp = post("a")
+    assert resp.status_code == 403 and "isn't allowed" in resp.json()["detail"]
