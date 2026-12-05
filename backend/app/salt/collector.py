@@ -237,11 +237,23 @@ class Collector:
         await self.client.local_async("*", "grains.items")
         self._grains_asked_at = self.clock()
 
+    async def _read_addresses(self) -> None:
+        """Where the master sees each connected minion from: the Fleet's address column."""
+        try:
+            seen = await self.client.runner("manage.alived", show_ip=True)
+        except SaltApiError as exc:  # e.g. not in brine's ACL: Fleet falls back to grains
+            log.debug("couldn't read minion addresses: %s", exc)
+            return
+        if isinstance(seen, dict):
+            addresses = {str(m): ip for m, ip in seen.items() if isinstance(ip, str)}
+            self._publish(await self.ingest.minion_addresses(addresses))
+
     async def _sync_grains(self) -> None:
         # Asking every minion on every reconnect would hammer the fleet when a proxy closes
         # the event stream often; the schedule carries over instead.
         if self._grains_due() <= timedelta(0):
             await self._ask_for_grains()
+        await self._read_addresses()
         # Minions brine has never seen get the master's cached grains (age unknown) for now.
         cached = await self.client.runner("cache.grains", tgt="*")
         changes = Changes()
@@ -318,6 +330,7 @@ class Collector:
             await asyncio.sleep(max(self._grains_due().total_seconds(), 1.0))
             try:
                 await self._ask_for_grains()
+                await self._read_addresses()
                 cached = await self.client.runner("cache.grains", tgt="*")
                 if isinstance(cached, dict):
                     self._publish(await self.ingest.presence_blind(cached))
@@ -414,6 +427,7 @@ class Collector:
             except Exception:  # derived data, read again anyway: not worth ending the session
                 log.exception("couldn't record that %s wants a read", m["mid"])
             await self.client.local_async(m["mid"], "grains.items", tgt_type="list")
+            await self._read_addresses()  # it may have come back from somewhere else
 
         self._publish(changes)
 

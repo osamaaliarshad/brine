@@ -4,6 +4,7 @@ import ipaddress
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from fnmatch import fnmatch
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -28,7 +29,7 @@ from app.api.schemas import (
     PresenceInfo,
     PresencePoint,
 )
-from app.ingest import PRESENCE_BLIND_STATE
+from app.ingest import MINION_ADDRESSES_STATE, PRESENCE_BLIND_STATE
 from app.models import (
     GrainsSnapshot,
     Job,
@@ -66,17 +67,39 @@ def os_label(grains: dict[str, Any] | None) -> str | None:
     return grains.get("osfinger") or name
 
 
+# Container and VM bridges: their addresses only mean something on the minion itself.
+BRIDGE_INTERFACES = ("docker*", "br-*", "veth*", "l4tbr*", "virbr*", "cni*", "flannel*", "lo")
+
+
 def primary_ip(grains: dict[str, Any] | None) -> str | None:
-    """The address most likely to be useful: fqdn_ip4 first, then any non-loopback IPv4."""
-    for key in ("fqdn_ip4", "ipv4"):
-        for value in grain_value(grains, key) or []:
-            try:
-                ip = ipaddress.ip_address(value)
-            except ValueError:
-                continue
-            if not (ip.is_loopback or ip.is_link_local or ip.is_unspecified):
-                return str(ip)
+    """From grains, the address most likely to reach the minion: the first of its interfaces'
+    that isn't a bridge, else fqdn_ip4 or ipv4 (no interface names to go by)."""
+    interfaces = grain_value(grains, "ip4_interfaces")
+    if isinstance(interfaces, dict):
+        candidates = [
+            ip
+            for name, ips in interfaces.items()
+            if not any(fnmatch(str(name), pattern) for pattern in BRIDGE_INTERFACES)
+            for ip in (ips if isinstance(ips, list) else [])
+        ]
+    else:
+        candidates = [
+            *(grain_value(grains, "fqdn_ip4") or []),
+            *(grain_value(grains, "ipv4") or []),
+        ]
+    for value in candidates:
+        try:
+            ip = ipaddress.ip_address(value)
+        except ValueError:
+            continue
+        if not (ip.is_loopback or ip.is_link_local or ip.is_unspecified):
+            return str(ip)
     return None
+
+
+async def minion_addresses(session: SessionDep) -> dict[str, str]:
+    row = await session.get(SystemState, MINION_ADDRESSES_STATE)
+    return dict(row.value or {}) if row is not None else {}
 
 
 async def presence_info(session: SessionDep) -> PresenceInfo:
@@ -165,6 +188,7 @@ def summarize(
     read_at: Mapping[str, Mapping[str, datetime | None]],
     sources: list[str],
     blind: set[str] | frozenset[str] = frozenset(),
+    addresses: Mapping[str, str] | None = None,
 ) -> MinionSummary:
     """`cells` and `read_at`: the `@` columns' cells per minion, and when each of their sources
     was read, from `inventory_cells`; `sources`: those sources, from `column_sources`."""
@@ -185,7 +209,8 @@ def summarize(
         key_state=minion.key_state,
         os=os_label(minion.grains),
         salt_version=grain_value(minion.grains, "saltversion"),
-        ip=primary_ip(minion.grains),
+        # Where the master sees it connect from, else the best guess from its grains.
+        ip=(addresses or {}).get(minion.id) or primary_ip(minion.grains),
         grains_at=minion.grains_at,
         grains_source=minion.grains_source,
         columns=column_values(minion, columns, cells.get(minion.id, {})),
@@ -211,6 +236,7 @@ async def fleet(
     presence = await presence_info(session)
     columns = requested_columns(runtime, column)
     blind = await presence_blind(session)
+    addresses = await minion_addresses(session)
     cells, read_at = await inventory_cells(session, runtime.settings, (c.grain for c in columns))
     sources = column_sources(runtime, columns)
     rows = (await session.scalars(select(Minion).order_by(Minion.id))).all()
@@ -225,6 +251,7 @@ async def fleet(
             read_at=read_at,
             sources=sources,
             blind=blind,
+            addresses=addresses,
         )
         for m in rows
         if m.key_state == "accepted"
@@ -324,6 +351,7 @@ async def minion_detail(
         read_at=read_at,
         sources=column_sources(runtime, columns),
         blind=await presence_blind(session),
+        addresses=await minion_addresses(session),
     )
 
     changes = await session.scalars(

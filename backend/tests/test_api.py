@@ -8,6 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.fleet import primary_ip
 from app.config import parse_config
 from app.ingest import Ingest
 from app.main import create_app
@@ -665,3 +666,41 @@ def test_refresh_grains_errors(api: Api) -> None:
     )
     resp = post("a")
     assert resp.status_code == 403 and "isn't allowed" in resp.json()["detail"]
+
+
+# lemon: resolving its own hostname gives every local address, the Docker bridge first.
+LEMON = {
+    "fqdn_ip4": ["172.17.0.1", "100.100.1.94", "10.1.10.94", "192.168.66.94"],
+    "ipv4": ["10.1.10.94", "100.100.1.94", "127.0.0.1", "172.17.0.1", "192.168.66.94"],
+    "ip4_interfaces": {
+        "docker0": ["172.17.0.1"],
+        "eth0": ["192.168.66.94"],
+        "lo": ["127.0.0.1"],
+        "tailscale0": ["100.100.1.94"],
+        "wlan0": ["10.1.10.94"],
+    },
+}
+
+
+def test_primary_ip_skips_bridges_and_loopback() -> None:
+    assert primary_ip(LEMON) == "192.168.66.94"
+    bridged = {
+        "ip4_interfaces": {
+            "br-1a2b": ["172.18.0.1"],
+            "l4tbr0": ["192.168.55.1"],
+            "veth9": ["169.254.3.1"],
+            "tailscale0": ["100.100.1.5"],
+        }
+    }
+    assert primary_ip(bridged) == "100.100.1.5"
+    assert primary_ip({"fqdn_ip4": ["127.0.1.1"], "ipv4": ["10.0.0.7"]}) == "10.0.0.7"
+    assert primary_ip({"ip4_interfaces": {"docker0": ["172.17.0.1"]}}) is None
+
+
+def test_fleet_shows_where_the_master_sees_a_minion_from(api: Api) -> None:
+    seed_fleet(api)
+    api.seed(api.ingest.grains, "a", LEMON, at=NOW, source="minion")
+    assert api.get("/api/minions/a")["ip"] == "192.168.66.94"  # from grains
+    api.seed(api.ingest.minion_addresses, {"a": "10.1.10.94"})
+    assert api.get("/api/minions/a")["ip"] == "10.1.10.94"
+    assert {m["id"]: m["ip"] for m in api.get("/api/fleet")["minions"]}["a"] == "10.1.10.94"

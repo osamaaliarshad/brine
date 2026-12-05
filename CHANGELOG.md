@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1] - 2026-12-05
+
+- **A minion's address** is now where the master sees it connect from (`manage.alived
+  show_ip`, already in brine's ACL), kept when it goes offline. Without one, brine picks from
+  `ip4_interfaces`, skipping Docker, container and VM bridges and loopback, instead of the
+  first `fqdn_ip4` (often the Docker bridge, 172.17.0.1).
+
 ## [0.4.0] - 2026-12-05
 
 - **Refresh grains** on a minion's page (operators and admins, online minions only): the

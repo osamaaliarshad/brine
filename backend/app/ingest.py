@@ -48,6 +48,8 @@ KEY_ACTS = {"pend": "pending", "accept": "accepted", "reject": "rejected", "dele
 PRESENCE_STATE = "presence"
 # Accepted minions the master's presence detection can't see (no cached IP addresses).
 PRESENCE_BLIND_STATE = "presence_blind"
+# minion -> the address the master last saw it connect from (`runner manage.alived show_ip`).
+MINION_ADDRESSES_STATE = "minion_addresses"
 
 
 def has_routable_ip(grains: Any) -> bool:
@@ -902,6 +904,18 @@ class Ingest:
                 return Changes()
             await self._set_state(s, PRESENCE_BLIND_STATE, blind)
         return Changes(fleet=True, status=True)
+
+    async def minion_addresses(self, seen: dict[str, str]) -> Changes:
+        """Connected minions' addresses, as the master sees them. A minion that isn't connected
+        keeps its last one."""
+        async with self._lock, self._sessions() as s, s.begin():
+            row = await s.get(SystemState, MINION_ADDRESSES_STATE)
+            known: dict[str, str] = dict(row.value or {}) if row is not None else {}
+            moved = {mid for mid, ip in seen.items() if known.get(mid) != ip}
+            if not moved:
+                return Changes()
+            await self._set_state(s, MINION_ADDRESSES_STATE, known | seen)
+        return Changes(fleet=True, minions=moved)
 
     async def presence_visible(self, mid: str) -> Changes:
         """A (re)started minion refreshes the master's cache, so presence can see it again."""

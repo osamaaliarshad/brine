@@ -50,6 +50,7 @@ class FakeSaltApi:
                 "local": {"master.pem": "ff:ff"},
             },
             "manage.status": {"up": ["rover-01", "rover-02"], "down": []},
+            "manage.alived": {"rover-01": "10.1.10.11"},
             "manage.versions": {"Up to date": {"rover-01": "3008.6"}, "Master": "3008.6"},
             "cache.grains": {"rover-02": {"os": "Debian", "cached": True}},
             "jobs.list_jobs": {
@@ -667,3 +668,21 @@ async def test_reads_the_masters_salt_version(make_collector: Any) -> None:
     api.responses["manage.versions"] = "not allowed"  # salt-api's answer when the ACL refuses
     await collector._read_master_version()
     assert collector.status.master_version == "3008.6"  # kept
+
+
+async def test_remembers_where_the_master_sees_minions_from(
+    make_collector: Any, ingest: Ingest
+) -> None:
+    api = FakeSaltApi([])
+    collector = make_collector(api)
+    await collector._read_addresses()
+    assert ("runner", "manage.alived", {"show_ip": True}) in api.calls
+    api.responses["manage.alived"] = {"rover-02": "10.1.10.12"}  # rover-01 disconnected
+    await collector._read_addresses()
+    assert await ingest.get_state("minion_addresses") == {
+        "rover-01": "10.1.10.11",
+        "rover-02": "10.1.10.12",
+    }
+    api.responses["manage.alived"] = "not allowed"  # salt-api's answer when the ACL refuses
+    await collector._read_addresses()
+    assert len(await ingest.get_state("minion_addresses")) == 2
