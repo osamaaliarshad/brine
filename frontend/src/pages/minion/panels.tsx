@@ -1,6 +1,6 @@
 import { CircleCheck, CircleX, RefreshCw, Search } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import {
   GRAINS_HISTORY_LIMIT,
   MINION_CHANGES_LIMIT,
@@ -24,6 +24,10 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export function GrainsPanel({ minion, now }: { minion: MinionDetail; now: number }) {
   const [q, setQ] = useState('')
+  const [params] = useSearchParams()
+  // While comparing, the comparison is the list: this minion's own grains under it read as part of it.
+  const compare = params.get('compare')
+  const comparing = !!compare && compare !== minion.id
   if (!minion.grains) return <Empty>brine hasn't received grains from {minion.id} yet.</Empty>
   const needle = q.trim().toLowerCase()
   const asOf = grainsAsOf(minion, now) ?? undefined
@@ -40,7 +44,7 @@ export function GrainsPanel({ minion, now }: { minion: MinionDetail; now: number
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Filter grains by name or value…"
+            placeholder={comparing ? 'Filter differences by grain or value…' : 'Filter grains by name or value…'}
             aria-label="Filter grains"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
           />
@@ -55,7 +59,8 @@ export function GrainsPanel({ minion, now }: { minion: MinionDetail; now: number
           )}
         </span>
       </div>
-      {minion.key_state === 'accepted' && <Compare minionId={minion.id} sources={[]} now={now} grains />}
+      {minion.key_state === 'accepted' && <Compare minionId={minion.id} sources={[]} now={now} grains filter={needle} />}
+      {!comparing && (
       <table className="w-full text-sm">
         <tbody>
           {entries.map(([key, value]) => (
@@ -70,7 +75,8 @@ export function GrainsPanel({ minion, now }: { minion: MinionDetail; now: number
           ))}
         </tbody>
       </table>
-      {entries.length === 0 && <Empty>No grains match “{q}”.</Empty>}
+      )}
+      {!comparing && entries.length === 0 && <Empty>No grains match “{q}”.</Empty>}
     </div>
   )
 }

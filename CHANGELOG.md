@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1] - 2026-12-08
+
+- **Comparing grains reads as one list:** what both report but differently, then what only one
+  reports, each under a heading. The minion's own grains no longer follow the comparison
+  (they read as part of it), and the filter box filters the differences.
+- **How the fleet differs** replaces a comparison instead of opening below it, on Grains and
+  Packages.
+
 ## [0.5.0] - 2026-12-08
 
 - **Compare grains** on a minion's Grains tab, as on Packages: with another minion, or how the

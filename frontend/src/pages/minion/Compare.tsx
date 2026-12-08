@@ -43,11 +43,13 @@ function Differences({
   other,
   sources,
   grains,
+  filter,
 }: {
   reference: string
   other: string
   sources: InventorySource[]
   grains: boolean
+  filter: string
 }) {
   const comparison = useComparison(reference, other, grains)
   if (comparison.isPending) return <p className={NOTE}>Comparing with {other}…</p>
@@ -68,6 +70,17 @@ function Differences({
     )
   const left = sources.map((s) => s.source).filter((s) => !compared.includes(s))
   const n = differences.length
+  const shown = filter
+    ? differences.filter((d) => [d.name, d.reference, d.minion].some((v) => v?.toLowerCase().includes(filter)))
+    : differences
+  // Grains: what both have but differently, then what only one of them reports.
+  const groups: [string, typeof shown][] = grains
+    ? [
+        ['Different values', shown.filter((d) => d.reference !== null && d.minion !== null)],
+        [`Only ${reference} reports these`, shown.filter((d) => d.minion === null)],
+        [`Only ${other} reports these`, shown.filter((d) => d.reference === null)],
+      ]
+    : [['', shown]]
   return (
     <>
       <div className={NOTE}>
@@ -78,8 +91,9 @@ function Differences({
         </p>
         {left.length > 0 && <p>Not compared: {sourcesPhrase(left)}, until both have been read in full.</p>}
         {grains && <p>Not compared: grains every machine has its own of (id, host names, addresses, machine IDs).</p>}
+        {filter && shown.length < n && <p>Showing {shown.length} that match “{filter}”.</p>}
       </div>
-      {n > 0 && (
+      {shown.length > 0 && (
         <table aria-label={`Where ${reference} and ${other} differ`} className="w-full table-fixed text-sm">
           <thead className="text-left text-xs uppercase tracking-wider text-muted">
             <tr>
@@ -88,8 +102,16 @@ function Differences({
               <th className="px-4 py-2 font-medium normal-case tracking-normal sm:pr-6">{other}</th>
             </tr>
           </thead>
-          <tbody>
-            {differences.map((d) => {
+          {groups.map(([title, rows]) => rows.length > 0 && (
+          <tbody key={title}>
+            {title && (
+              <tr className="border-t bg-surface-2">
+                <th scope="rowgroup" colSpan={3} className="px-4 py-2 text-left font-medium sm:px-6">
+                  {title} <span className="font-normal text-muted">({rows.length})</span>
+                </th>
+              </tr>
+            )}
+            {rows.map((d) => {
               const key = grains ? d.name : keyOf(d)
               return (
                 <tr key={key} className="border-t align-top">
@@ -115,6 +137,7 @@ function Differences({
               )
             })}
           </tbody>
+          ))}
         </table>
       )}
     </>
@@ -229,11 +252,14 @@ export function Compare({
   sources,
   now,
   grains = false,
+  filter = '',
 }: {
   minionId: string
   sources: InventorySource[]
   now: number
   grains?: boolean
+  /** Lowercase text: only differences whose name or values contain it. */
+  filter?: string
 }) {
   const [params, setParams] = useSearchParams()
   // Compared with itself: nothing to say.
@@ -262,7 +288,10 @@ export function Compare({
           placeholder="Compare with…"
           value={other ?? ''}
           options={others.map((id) => ({ value: id, label: id }))}
-          onChange={(id) => setParams(withCompare(id), { replace: true })}
+          onChange={(id) => {
+            setOpen(false) // one at a time: a comparison, or how the fleet differs
+            setParams(withCompare(id), { replace: true })
+          }}
           className="min-w-0"
         />
         {other && (
@@ -271,7 +300,15 @@ export function Compare({
             Stop comparing
           </button>
         )}
-        <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn(BUTTON, 'min-w-0')}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            if (!open && other) setParams(withCompare(null), { replace: true })
+            setOpen((o) => !o)
+          }}
+          className={cn(BUTTON, 'min-w-0')}
+        >
           <ChevronRight
             className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
             aria-hidden
@@ -279,7 +316,7 @@ export function Compare({
           How the fleet differs from {minionId}
         </button>
       </div>
-      {other && <Differences key={other} reference={minionId} other={other} sources={sources} grains={grains} />}
+      {other && <Differences key={other} reference={minionId} other={other} sources={sources} grains={grains} filter={filter} />}
       {open && (
         <FleetDifferences
           reference={minionId}

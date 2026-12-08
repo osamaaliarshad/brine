@@ -385,14 +385,28 @@ describe('MinionPage', () => {
     )
     const table = await screen.findByRole('table', { name: 'Where rover-01 and rover-03 differ' })
     expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('Grain')
+    // What both report but differently, then what only one reports, each under its own heading.
     expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
+      'Different values (1)',
       'hw:modelgrainR2R1',
+      'Only rover-01 reports these (1)',
       'app_versiongrain2.4.1Not reported',
     ])
+    // rover-01's own grains aren't listed under the comparison, where they'd read as part of it.
+    expect(screen.queryByRole('rowheader', { name: 'os' })).toBeNull()
+    await user.type(screen.getByRole('searchbox', { name: 'Filter grains' }), 'r1')
+    expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
+      'Different values (1)',
+      'hw:modelgrainR2R1',
+    ])
+    await user.clear(screen.getByRole('searchbox', { name: 'Filter grains' }))
     expect(within(table).getByRole('link', { name: 'hw:model' })).toHaveAttribute('href', '/?tab=grains&grain=hw%3Amodel')
     expect(screen.getByText(/Not compared: grains every machine has its own of/)).toBeInTheDocument()
 
+    // How the fleet differs replaces the comparison, rather than opening below it.
     await user.click(screen.getByRole('button', { name: 'How the fleet differs from rover-01' }))
+    expect(screen.queryByRole('table', { name: /differ/ })).toBeNull()
+    expect(screen.getByRole('rowheader', { name: 'os' })).toBeInTheDocument()
     const fleetList = await screen.findByRole('list', { name: 'How the fleet differs from rover-01' })
     expect(within(fleetList).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'rover-031 different · 1 missingCompare',
