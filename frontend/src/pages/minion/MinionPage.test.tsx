@@ -407,6 +407,7 @@ describe('MinionPage', () => {
     await user.click(screen.getByRole('button', { name: 'How the fleet differs from rover-01' }))
     expect(screen.queryByRole('table', { name: /differ/ })).toBeNull()
     expect(screen.getByRole('rowheader', { name: 'os' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: "All of rover-01's grains" })).toBeInTheDocument()
     const fleetList = await screen.findByRole('list', { name: 'How the fleet differs from rover-01' })
     expect(within(fleetList).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'rover-031 different · 1 missingCompare',

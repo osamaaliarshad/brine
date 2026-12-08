@@ -60,6 +60,10 @@ export function GrainsPanel({ minion, now }: { minion: MinionDetail; now: number
         </span>
       </div>
       {minion.key_state === 'accepted' && <Compare minionId={minion.id} sources={[]} now={now} grains filter={needle} />}
+      {!comparing && minion.key_state === 'accepted' && (
+        // Apart from the fleet's differences above it, which would otherwise run into it.
+        <h3 className="border-b bg-surface-2 px-4 py-2 text-sm font-medium sm:px-6">All of {minion.id}'s grains</h3>
+      )}
       {!comparing && (
       <table className="w-full text-sm">
         <tbody>

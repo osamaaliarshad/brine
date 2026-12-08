@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.2] - 2026-12-08
+
+- **Grains tab:** the minion's own grains sit under an "All of <minion>'s grains" heading, apart
+  from how the fleet differs above them.
+
 ## [0.5.1] - 2026-12-08
 
 - **Comparing grains reads as one list:** what both report but differently, then what only one

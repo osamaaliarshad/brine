@@ -1,6 +1,6 @@
 [project]
 name = "brine"
-version = "0.5.1"
+version = "0.5.2"
 description = "A modern, self-hosted web UI for Salt fleets."
 readme = "../README.md"
 license = "MIT"
