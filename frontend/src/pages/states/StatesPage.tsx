@@ -10,6 +10,7 @@ import { Card } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { formatAbsolute, formatRelative, useNow } from '@/lib/time'
 import { useTab } from '@/lib/useTab'
+import { highlightPython } from '@/lib/pythonHighlight'
 import { highlightYaml, isYamlFile, type Token, type TokenKind } from '@/lib/yamlHighlight'
 import { FileTree } from '@/pages/states/FileTree'
 import { slsToPath } from '@/pages/states/sls'
@@ -193,11 +194,16 @@ const TOKEN_CLASS: Record<TokenKind, string> = {
   punct: 'text-muted',
 }
 
-/** A file's text with line numbers; Salt states and other YAML in color. */
-function FileText({ content, yaml }: { content: string; yaml: boolean }) {
+/** A file's text with line numbers; Salt states, other YAML and Python in color. */
+function FileText({ content, path }: { content: string; path: string | null }) {
   const lines = useMemo(
-    () => (yaml ? highlightYaml(content) : content.split('\n').map((text): Token[] => [{ text }])),
-    [content, yaml],
+    () =>
+      isYamlFile(path)
+        ? highlightYaml(content)
+        : /\.py$/i.test(path ?? '')
+          ? highlightPython(content)
+          : content.split('\n').map((text): Token[] => [{ text }]),
+    [content, path],
   )
   return (
     <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed sm:px-6">
@@ -250,7 +256,7 @@ function FilesTab() {
         ) : file.isError ? (
           <p className="px-6 py-10 text-center text-muted">Couldn't read {selected}: {file.error.message}</p>
         ) : (
-          <FileText content={file.data.content} yaml={isYamlFile(selected)} />
+          <FileText content={file.data.content} path={selected} />
         )}
       </div>
     </div>

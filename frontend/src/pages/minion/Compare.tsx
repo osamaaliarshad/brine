@@ -37,9 +37,19 @@ function Value({ value, itemKey }: { value: string | null; itemKey: string }) {
   return value === '' ? <span className="text-muted">(empty)</span> : <>{value}</>
 }
 
-/** Every package and check entry where `other` differs from `reference`. */
-function Differences({ reference, other, sources }: { reference: string; other: string; sources: InventorySource[] }) {
-  const comparison = useComparison(reference, other)
+/** Every package and check entry (or grain) where `other` differs from `reference`. */
+function Differences({
+  reference,
+  other,
+  sources,
+  grains,
+}: {
+  reference: string
+  other: string
+  sources: InventorySource[]
+  grains: boolean
+}) {
+  const comparison = useComparison(reference, other, grains)
   if (comparison.isPending) return <p className={NOTE}>Comparing with {other}…</p>
   if (comparison.isError)
     return (
@@ -53,7 +63,7 @@ function Differences({ reference, other, sources }: { reference: string; other: 
   if (compared.length === 0)
     return (
       <p className={NOTE}>
-        Nothing to compare yet: {reference} and {other} haven't both been read in full.
+        Nothing to compare yet: {grains ? `brine doesn't have both ${reference}'s and ${other}'s grains.` : `${reference} and ${other} haven't both been read in full.`}
       </p>
     )
   const left = sources.map((s) => s.source).filter((s) => !compared.includes(s))
@@ -63,23 +73,24 @@ function Differences({ reference, other, sources }: { reference: string; other: 
       <div className={NOTE}>
         <p className="font-medium text-fg">
           {n === 0
-            ? `${reference} and ${other} have the same packages and checks.`
+            ? `${reference} and ${other} have the same ${grains ? 'grains' : 'packages and checks'}.`
             : `${n} difference${n === 1 ? '' : 's'}`}
         </p>
         {left.length > 0 && <p>Not compared: {sourcesPhrase(left)}, until both have been read in full.</p>}
+        {grains && <p>Not compared: grains every machine has its own of (id, host names, addresses, machine IDs).</p>}
       </div>
       {n > 0 && (
         <table aria-label={`Where ${reference} and ${other} differ`} className="w-full table-fixed text-sm">
           <thead className="text-left text-xs uppercase tracking-wider text-muted">
             <tr>
-              <th className="w-2/5 px-4 py-2 font-medium sm:pl-6">Package or check</th>
+              <th className="w-2/5 px-4 py-2 font-medium sm:pl-6">{grains ? 'Grain' : 'Package or check'}</th>
               <th className="px-4 py-2 font-medium normal-case tracking-normal">{reference}</th>
               <th className="px-4 py-2 font-medium normal-case tracking-normal sm:pr-6">{other}</th>
             </tr>
           </thead>
           <tbody>
             {differences.map((d) => {
-              const key = keyOf(d)
+              const key = grains ? d.name : keyOf(d)
               return (
                 <tr key={key} className="border-t align-top">
                   <td className="px-4 py-2 sm:pl-6">
@@ -134,20 +145,26 @@ function FleetDifferences({
   compareLink,
   onPick,
   now,
+  grains,
 }: {
   reference: string
   statusOf: Record<string, MinionStatus>
   compareLink: (id: string) => string
   onPick: () => void
   now: number
+  grains: boolean
 }) {
-  const comparison = useFleetComparison(reference, true)
+  const comparison = useFleetComparison(reference, true, grains)
   if (comparison.isPending) return <p className={cn(NOTE, 'border-t')}>Comparing the fleet with {reference}…</p>
   if (comparison.isError)
     return <p className={cn(NOTE, 'border-t')}>Couldn't compare the fleet: {comparison.error.message}</p>
   const { minions, reference_sources: referenceSources } = comparison.data
   if (referenceSources.length === 0)
-    return <p className={cn(NOTE, 'border-t')}>Nothing to compare until {reference} has been read in full.</p>
+    return (
+      <p className={cn(NOTE, 'border-t')}>
+        Nothing to compare until {grains ? `brine has ${reference}'s grains` : `${reference} has been read in full`}.
+      </p>
+    )
   const rows = [...minions].sort(
     (a, b) => Number(b.read) - Number(a.read) || total(b) - total(a) || a.minion_id.localeCompare(b.minion_id),
   )
@@ -177,7 +194,13 @@ function FleetDifferences({
             <MinionChip id={m.minion_id} status={statusOf[m.minion_id]} />
             <span
               className={cn('min-w-0 flex-1 text-sm', !m.read && 'text-muted')}
-              title={m.read ? undefined : `brine hasn't read the same packages or checks in full on both yet`}
+              title={
+                m.read
+                  ? undefined
+                  : grains
+                    ? `brine doesn't have ${m.minion_id}'s grains yet`
+                    : `brine hasn't read the same packages or checks in full on both yet`
+              }
             >
               {differs(m, reference, referenceSources)}
             </span>
@@ -199,8 +222,19 @@ function FleetDifferences({
   )
 }
 
-/** Compare this minion's packages and checks with another's, or see how the whole fleet differs from it. */
-export function Compare({ minionId, sources, now }: { minionId: string; sources: InventorySource[]; now: number }) {
+/** Compare this minion's packages and checks (or with `grains`, its grains) with another's, or
+ * see how the whole fleet differs from it. */
+export function Compare({
+  minionId,
+  sources,
+  now,
+  grains = false,
+}: {
+  minionId: string
+  sources: InventorySource[]
+  now: number
+  grains?: boolean
+}) {
   const [params, setParams] = useSearchParams()
   // Compared with itself: nothing to say.
   const asked = params.get('compare')
@@ -245,7 +279,7 @@ export function Compare({ minionId, sources, now }: { minionId: string; sources:
           How the fleet differs from {minionId}
         </button>
       </div>
-      {other && <Differences key={other} reference={minionId} other={other} sources={sources} />}
+      {other && <Differences key={other} reference={minionId} other={other} sources={sources} grains={grains} />}
       {open && (
         <FleetDifferences
           reference={minionId}
@@ -253,6 +287,7 @@ export function Compare({ minionId, sources, now }: { minionId: string; sources:
           compareLink={(id) => `?${withCompare(id)}`}
           onPick={() => setOpen(false)}
           now={now}
+          grains={grains}
         />
       )}
     </div>

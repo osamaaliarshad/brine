@@ -6,6 +6,7 @@ Keys are `@packages:<name>` for a package, `@<check>:<name>` for a check's entry
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -578,3 +579,113 @@ async def inventory_ask(body: AskRequest, runtime: RuntimeDep, session: SessionD
     except SaltApiError as exc:
         raise salt_http_error(exc) from exc
     return AskResult(asked=done.asked, queued=done.queued, failed=done.failed, reason=done.reason)
+
+
+# --- grains ---------------------------------------------------------------------------------
+
+# Grains every machine has its own of (names, addresses, IDs): comparing them only says that
+# two minions are two machines.
+UNIQUE_GRAINS = frozenset(
+    [
+        "id",
+        "nodename",
+        "host",
+        "fqdn",
+        "fqdns",
+        "localhost",
+        "fqdn_ip4",
+        "fqdn_ip6",
+        "ipv4",
+        "ipv6",
+        "ip_interfaces",
+        "ip4_interfaces",
+        "ip6_interfaces",
+        "hwaddr_interfaces",
+        "machine_id",
+        "uuid",
+        "serialnumber",
+        "server_id",
+        "pid",
+        "cwd",
+    ]
+)
+
+
+def flat_grains(grains: dict[str, Any] | None) -> dict[str, str]:
+    """Grain path (`os`, `hw:model`, as in Fleet columns) -> its value as text; nested dicts
+    are followed, lists kept whole."""
+    out: dict[str, str] = {}
+
+    def walk(node: dict[str, Any], prefix: str) -> None:
+        for key, value in node.items():
+            path = f"{prefix}{key}"
+            if isinstance(value, dict) and value:
+                walk(value, f"{path}:")
+            else:
+                out[path] = value if isinstance(value, str) else json.dumps(value, default=str)
+
+    walk({k: v for k, v in (grains or {}).items() if k not in UNIQUE_GRAINS}, "")
+    return out
+
+
+async def _grains_of(session: AsyncSession) -> dict[str, dict[str, str] | None]:
+    rows = await session.execute(
+        select(Minion.id, Minion.grains).where(Minion.key_state == "accepted").order_by(Minion.id)
+    )
+    return {mid: flat_grains(g) if g else None for mid, g in rows}
+
+
+@router.get("/grains/compare", response_model=FleetComparison)
+async def compare_fleet_grains(
+    session: SessionDep,
+    reference: str = Query(..., description="the minion every other one is compared with"),
+) -> FleetComparison:
+    """How each other accepted minion's grains differ from `reference`'s, leaving out the
+    grains that are unique to every machine (UNIQUE_GRAINS)."""
+    await _accepted(session, reference)
+    fleet = await _grains_of(session)
+    ours = fleet.pop(reference)
+    rows = []
+    for mid, theirs in fleet.items():
+        both = ours is not None and theirs is not None
+        a, b = ours or {}, theirs or {}
+        rows.append(
+            ComparedMinion(
+                minion_id=mid,
+                read=both,
+                sources_compared=["grains"] if both else [],
+                different=sum(1 for k in a.keys() & b.keys() if a[k] != b[k]) if both else 0,
+                only_reference=len(a.keys() - b.keys()) if both else 0,
+                only_minion=len(b.keys() - a.keys()) if both else 0,
+            )
+        )
+    return FleetComparison(
+        reference=reference, reference_sources=["grains"] if ours else [], minions=rows
+    )
+
+
+@router.get("/grains/compare/{minion_id}", response_model=MinionComparison)
+async def compare_minion_grains(
+    minion_id: str,
+    session: SessionDep,
+    reference: str = Query(..., description="the minion to compare it with"),
+) -> MinionComparison:
+    """Every grain where `minion_id` differs from `reference` (UNIQUE_GRAINS left out)."""
+    await _accepted(session, reference)
+    await _accepted(session, minion_id)
+    fleet = await _grains_of(session)
+    ours, theirs = fleet[reference], fleet[minion_id]
+    if ours is None or theirs is None:
+        return MinionComparison(
+            reference=reference, minion=minion_id, sources_compared=[], differences=[]
+        )
+    return MinionComparison(
+        reference=reference,
+        minion=minion_id,
+        sources_compared=["grains"],
+        differences=[
+            InventoryDifference(source="grains", name=k, reference=a, minion=b)
+            for k in sorted(ours.keys() | theirs.keys())
+            if (a := ours.get(k)) != (b := theirs.get(k))
+        ],
+    )

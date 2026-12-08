@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-08
+
+- **Compare grains** on a minion's Grains tab, as on Packages: with another minion, or how the
+  whole fleet differs from it. Grains every machine has its own of (id, host names, addresses,
+  machine IDs) are left out.
+- **Python in color** in States › Files (custom grains, beacons and modules), like YAML already was.
+
 ## [0.4.1] - 2026-12-05
 
 - **A minion's address** is now where the master sees it connect from (`manage.alived

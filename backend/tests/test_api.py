@@ -704,3 +704,26 @@ def test_fleet_shows_where_the_master_sees_a_minion_from(api: Api) -> None:
     api.seed(api.ingest.minion_addresses, {"a": "10.1.10.94"})
     assert api.get("/api/minions/a")["ip"] == "10.1.10.94"
     assert {m["id"]: m["ip"] for m in api.get("/api/fleet")["minions"]}["a"] == "10.1.10.94"
+
+
+def test_grains_compare_leaves_out_what_every_machine_has_its_own_of(api: Api) -> None:
+    seed_fleet(api)
+    ours = {"id": "a", "os": "Ubuntu", "hw": {"model": "R2", "rev": 3}, "roles": ["rover"], "x": 1}
+    theirs = {"id": "b", "os": "Ubuntu", "hw": {"model": "R1", "rev": 3}, "roles": ["dock"], "y": 2}
+    api.seed(api.ingest.grains, "a", ours, at=NOW, source="minion")
+    fleet = api.get("/api/grains/compare", reference="a")
+    assert fleet["reference_sources"] == ["grains"]
+    assert [m["minion_id"] for m in fleet["minions"]] == ["b"]
+    assert fleet["minions"][0]["read"] is False  # b has no grains yet
+    api.seed(api.ingest.grains, "b", theirs, at=NOW, source="minion")
+    (b,) = api.get("/api/grains/compare", reference="a")["minions"]
+    assert (b["read"], b["different"], b["only_reference"], b["only_minion"]) == (True, 2, 1, 1)
+    diff = api.get("/api/grains/compare/b", reference="a")
+    assert diff["sources_compared"] == ["grains"]
+    assert [(d["name"], d["reference"], d["minion"]) for d in diff["differences"]] == [
+        ("hw:model", "R2", "R1"),
+        ("roles", '["rover"]', '["dock"]'),
+        ("x", "1", None),
+        ("y", None, "2"),
+    ]
+    assert api.client.get("/api/grains/compare/c", params={"reference": "a"}).status_code == 404

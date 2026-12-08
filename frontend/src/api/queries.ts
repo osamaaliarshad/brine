@@ -413,22 +413,25 @@ export function useMinionInventory(id: string, enabled: boolean) {
  * and redone when the reference's packages or checks move (an 'inventory' hint), on Read now,
  * or when asked.
  */
-export function useFleetComparison(reference: string, enabled: boolean) {
+export function useFleetComparison(reference: string, enabled: boolean, grains = false) {
   return useQuery({
-    queryKey: [...queryKeys.inventoryCompare, reference],
-    queryFn: () => fetchJson<FleetComparison>(`/api/inventory/compare?${new URLSearchParams({ reference })}`),
+    queryKey: grains ? [...queryKeys.minion(reference), 'grains-compare'] : [...queryKeys.inventoryCompare, reference],
+    queryFn: () =>
+      fetchJson<FleetComparison>(`/api/${grains ? 'grains' : 'inventory'}/compare?${new URLSearchParams({ reference })}`),
     enabled,
     staleTime: 60_000,
   })
 }
 
-/** Where `minion`'s packages and checks differ from `reference`'s. */
-export function useComparison(reference: string, minion: string | null) {
+/** Where `minion`'s packages and checks (or with `grains`, grains) differ from `reference`'s. */
+export function useComparison(reference: string, minion: string | null, grains = false) {
   return useQuery({
-    queryKey: [...queryKeys.inventory, 'compare', reference, minion],
+    queryKey: grains
+      ? [...queryKeys.minion(reference), 'grains-compare', minion]
+      : [...queryKeys.inventory, 'compare', reference, minion],
     queryFn: () =>
       fetchJson<MinionComparison>(
-        `/api/inventory/compare/${enc(minion ?? '')}?${new URLSearchParams({ reference })}`,
+        `/api/${grains ? 'grains' : 'inventory'}/compare/${enc(minion ?? '')}?${new URLSearchParams({ reference })}`,
       ),
     enabled: !!minion,
   })

@@ -16,6 +16,7 @@ import { grainsAsOf } from '@/lib/freshness'
 import { formatAbsolute, formatDuration, formatRelative } from '@/lib/time'
 import { useKeptFor } from '@/lib/useKeptFor'
 import { ChangeList, FoundWhen } from '@/pages/fleet/ChangeList'
+import { Compare } from '@/pages/minion/Compare'
 
 function Empty({ children }: { children: React.ReactNode }) {
   return <div className="px-6 py-12 text-center text-muted">{children}</div>
@@ -54,6 +55,7 @@ export function GrainsPanel({ minion, now }: { minion: MinionDetail; now: number
           )}
         </span>
       </div>
+      {minion.key_state === 'accepted' && <Compare minionId={minion.id} sources={[]} now={now} grains />}
       <table className="w-full text-sm">
         <tbody>
           {entries.map(([key, value]) => (

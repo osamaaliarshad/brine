@@ -359,6 +359,47 @@ describe('MinionPage', () => {
     expect(await screen.findByText('rover-01 and dock-01 have the same packages and checks.')).toBeInTheDocument()
   })
 
+  it('compares grains with another minion, and the fleet with this one', async () => {
+    const user = userEvent.setup()
+    renderWith(
+      {
+        '/api/grains/compare/rover-03': {
+          reference: 'rover-01',
+          minion: 'rover-03',
+          sources_compared: ['grains'],
+          differences: [
+            { source: 'grains', name: 'hw:model', reference: 'R2', minion: 'R1' },
+            { source: 'grains', name: 'app_version', reference: '2.4.1', minion: null },
+          ],
+        },
+        '/api/grains/compare': {
+          reference: 'rover-01',
+          reference_sources: ['grains'],
+          minions: [
+            { minion_id: 'rover-03', read: true, sources_compared: ['grains'], different: 1, only_reference: 1, only_minion: 0 },
+            { minion_id: 'dock-01', read: false, sources_compared: [], different: 0, only_reference: 0, only_minion: 0 },
+          ],
+        },
+      },
+      '/minions/rover-01?tab=grains&compare=rover-03',
+    )
+    const table = await screen.findByRole('table', { name: 'Where rover-01 and rover-03 differ' })
+    expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('Grain')
+    expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
+      'hw:modelgrainR2R1',
+      'app_versiongrain2.4.1Not reported',
+    ])
+    expect(within(table).getByRole('link', { name: 'hw:model' })).toHaveAttribute('href', '/?tab=grains&grain=hw%3Amodel')
+    expect(screen.getByText(/Not compared: grains every machine has its own of/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'How the fleet differs from rover-01' }))
+    const fleetList = await screen.findByRole('list', { name: 'How the fleet differs from rover-01' })
+    expect(within(fleetList).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'rover-031 different · 1 missingCompare',
+      'dock-01Nothing to compare yet',
+    ])
+  })
+
   it('ignores a comparison with itself', async () => {
     const user = userEvent.setup()
     const fetchMock = renderWith({}, '/minions/rover-01?tab=packages&compare=rover-01').fetchMock
