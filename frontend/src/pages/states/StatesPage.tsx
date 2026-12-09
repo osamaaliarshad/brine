@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { formatAbsolute, formatRelative, useNow } from '@/lib/time'
 import { useTab } from '@/lib/useTab'
 import { highlightPython } from '@/lib/pythonHighlight'
+import { highlightShell, isShellFile } from '@/lib/shellHighlight'
 import { highlightYaml, isYamlFile, type Token, type TokenKind } from '@/lib/yamlHighlight'
 import { FileTree } from '@/pages/states/FileTree'
 import { slsToPath } from '@/pages/states/sls'
@@ -194,7 +195,7 @@ const TOKEN_CLASS: Record<TokenKind, string> = {
   punct: 'text-muted',
 }
 
-/** A file's text with line numbers; Salt states, other YAML and Python in color. */
+/** A file's text with line numbers; Salt states, other YAML, Python and shell in color. */
 function FileText({ content, path }: { content: string; path: string | null }) {
   const lines = useMemo(
     () =>
@@ -202,7 +203,9 @@ function FileText({ content, path }: { content: string; path: string | null }) {
         ? highlightYaml(content)
         : /\.py$/i.test(path ?? '')
           ? highlightPython(content)
-          : content.split('\n').map((text): Token[] => [{ text }]),
+          : isShellFile(path, content)
+            ? highlightShell(content)
+            : content.split('\n').map((text): Token[] => [{ text }]),
     [content, path],
   )
   return (

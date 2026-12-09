@@ -41,7 +41,11 @@ export function highlightPython(source: string): Token[][] {
     at = m.index + m[0].length
   }
   push(source.slice(at))
-  // Split tokens that span lines (triple-quoted strings) into one list per line.
+  return byLine(flat)
+}
+
+/** Tokens that may span lines (triple-quoted strings) as one list per line. */
+export function byLine(flat: Token[]): Token[][] {
   const lines: Token[][] = [[]]
   for (const token of flat)
     token.text.split('\n').forEach((part, i) => {

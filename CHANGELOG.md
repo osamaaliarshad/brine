@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.3] - 2026-12-09
+
+- **Shell scripts in color** in States › Files (`.sh`, `.bash`, or a `#!` line naming a shell):
+  comments, keywords, variables, strings and function names.
+
 ## [0.5.2] - 2026-12-08
 
 - **Grains tab:** the minion's own grains sit under an "All of <minion>'s grains" heading, apart
