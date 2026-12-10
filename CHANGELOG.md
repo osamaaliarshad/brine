@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1] - 2026-12-10
+
+- **Job page:** a file's diff in color (added lines green, removed red, the rest muted), and
+  old → new changes as a list: packages (`""` reads "(not installed)") and file.serialize's
+  diff (`<_null_>` reads "(not set)").
+
 ## [0.6.0] - 2026-12-10
 
 - **State runs say what each state changed, or would:** a job's state table now shows each

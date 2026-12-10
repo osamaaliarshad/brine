@@ -108,10 +108,67 @@ export function StateLegend() {
 
 const CODE = 'mt-1.5 max-h-80 overflow-auto rounded-md border bg-surface-2 px-3 py-2 font-mono text-[13px] whitespace-pre'
 
-/** What a state changed (or would): cmd.run's command and a file's diff as code, anything else as a tree. */
+type OldNew = { old: unknown; new: unknown }
+const isOldNew = (v: unknown): v is OldNew => !!v && typeof v === 'object' && !Array.isArray(v) && 'old' in v && 'new' in v
+
+/** One side of an old → new change, as Salt means it: "<_null_>" is not set; "" for a package, not installed. */
+function side(value: unknown, pkg: boolean): string {
+  if (value === '<_null_>' || value === null || value === undefined) return '(not set)'
+  if (value === '') return pkg ? '(not installed)' : '(empty)'
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+/** A unified diff, its added lines green and removed lines red, the rest muted. */
+function DiffBlock({ diff }: { diff: string }) {
+  return (
+    <pre className={CODE} aria-label="Diff">
+      {diff
+        .trimEnd()
+        .split('\n')
+        .map((line, i) => (
+          <div
+            key={i}
+            className={
+              line.startsWith('+') && !line.startsWith('+++')
+                ? 'text-online'
+                : line.startsWith('-') && !line.startsWith('---')
+                  ? 'text-danger'
+                  : 'text-muted'
+            }
+          >
+            {line || ' '}
+          </div>
+        ))}
+    </pre>
+  )
+}
+
+/** `key: old → new` for each change (packages; file.serialize's diff). */
+function OldNewList({ entries, pkg, label }: { entries: [string, OldNew][]; pkg: boolean; label: string }) {
+  return (
+    <ul aria-label={label} className="mt-1.5 space-y-0.5 font-mono text-[13px] break-all">
+      {entries.map(([key, change]) => (
+        <li key={key}>
+          <span className="text-fg">{key}</span>
+          <span className="text-muted">: </span>
+          <span className="text-danger">{side(change.old, pkg)}</span>
+          <span className="text-muted"> → </span>
+          <span className="text-online">{side(change.new, pkg)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** What a state changed (or would): cmd.run's command as code, a diff in color, old → new
+ * changes as a list, and anything else as a tree. */
 function Changes({ state }: { state: StateResult }) {
   const { cmd, diff, ...rest } = state.changes ?? {}
-  const more = Object.keys(rest).length > 0
+  const pkg = state.function.startsWith('pkg.')
+  const diffChanges = diff && typeof diff === 'object' ? Object.entries(diff).filter((e): e is [string, OldNew] => isOldNew(e[1])) : []
+  const oldNew = Object.entries(rest).filter((e): e is [string, OldNew] => isOldNew(e[1]))
+  const others = Object.fromEntries(Object.entries(rest).filter(([, v]) => !isOldNew(v)))
+  if (diff !== undefined && typeof diff !== 'string' && diffChanges.length === 0) others.diff = diff // not a shape we know
   return (
     <>
       {typeof cmd === 'string' && (
@@ -119,14 +176,12 @@ function Changes({ state }: { state: StateResult }) {
           {cmd.trimEnd()}
         </pre>
       )}
-      {typeof diff === 'string' && (
-        <pre className={CODE} aria-label="Diff">
-          {diff.trimEnd()}
-        </pre>
-      )}
-      {more && (
+      {typeof diff === 'string' && <DiffBlock diff={diff} />}
+      {diffChanges.length > 0 && <OldNewList entries={diffChanges} pkg={false} label="Changed settings" />}
+      {oldNew.length > 0 && <OldNewList entries={oldNew} pkg={pkg} label="Changes" />}
+      {Object.keys(others).length > 0 && (
         <div className="mt-1.5 text-fg">
-          <JsonTree value={typeof cmd === 'string' || typeof diff === 'string' ? rest : state.changes} expandDepth={2} />
+          <JsonTree value={others} expandDepth={2} />
         </div>
       )}
     </>

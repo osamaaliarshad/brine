@@ -91,4 +91,59 @@ describe('StateTable', () => {
     expect(within(ok!).queryByText('would change')).toBeNull()
     expect(within(ok!).getByText('Group docker is present and up to date')).toHaveClass('text-muted')
   })
+
+  it('colors a diff, and lists old → new changes as Salt means them', () => {
+    render(
+      <MemoryRouter>
+        <StateTable
+          states={[
+            // file.replace on an existing file (lemon's `state.apply vehicle test=True`)
+            state({
+              id: 'ROS: ROS_DOMAIN_ID=92 in /etc/environment',
+              name: '/etc/environment',
+              function: 'file.replace',
+              changed: true,
+              comment: 'Changes would have been made',
+              changes: {
+                diff: '--- \n+++ \n@@ -1,2 +1,3 @@\n PATH="/usr/local/sbin:/usr/bin"\n-LANG="C"\n LANG="en_US.UTF-8"\n+ROS_DOMAIN_ID=92\n',
+              },
+            }),
+            // file.serialize with merge_if_exists
+            state({
+              id: 'Docker: NVIDIA as the default runtime',
+              name: '/etc/docker/daemon.json',
+              function: 'file.serialize',
+              changed: true,
+              comment: 'Dataset will be serialized and stored into /etc/docker/daemon.json',
+              changes: { diff: { 'default-runtime': { new: 'nvidia', old: '<_null_>' } } },
+            }),
+            state({
+              id: 'aqua-utilities',
+              name: 'aqua-utilities',
+              function: 'pkg.installed',
+              changed: true,
+              comment: 'The following packages would be installed/updated: emacs, jq',
+              changes: { emacs: { new: '1:27.1+1-3ubuntu5.2', old: '' }, jq: { new: '1.6-2.1ubuntu3.3', old: '1.6-2.1ubuntu3' } },
+            }),
+          ]}
+        />
+      </MemoryRouter>,
+    )
+    const [replace, serialize, pkg] = rows()
+    const lines = [...within(replace!).getByLabelText('Diff').children].map((l) => [l.textContent, l.className])
+    expect(lines).toEqual([
+      ['--- ', 'text-muted'],
+      ['+++ ', 'text-muted'],
+      ['@@ -1,2 +1,3 @@', 'text-muted'],
+      [' PATH="/usr/local/sbin:/usr/bin"', 'text-muted'],
+      ['-LANG="C"', 'text-danger'],
+      [' LANG="en_US.UTF-8"', 'text-muted'],
+      ['+ROS_DOMAIN_ID=92', 'text-online'],
+    ])
+    expect(within(serialize!).getByRole('list', { name: 'Changed settings' })).toHaveTextContent('default-runtime: (not set) → nvidia')
+    expect(within(pkg!).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'emacs: (not installed) → 1:27.1+1-3ubuntu5.2',
+      'jq: 1.6-2.1ubuntu3 → 1.6-2.1ubuntu3.3',
+    ])
+  })
 })
