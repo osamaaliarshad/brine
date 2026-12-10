@@ -1,6 +1,7 @@
 import { CircleCheck, CircleDashed, CircleX } from 'lucide-react'
 import { Link } from 'react-router'
 import type { JobSummary, StateDot, StateResult } from '@/api/types'
+import { JsonTree } from '@/components/JsonView'
 import { Pill } from '@/components/ui'
 import { cn } from '@/lib/cn'
 
@@ -105,16 +106,43 @@ export function StateLegend() {
   )
 }
 
+const CODE = 'mt-1.5 max-h-80 overflow-auto rounded-md border bg-surface-2 px-3 py-2 font-mono text-[13px] whitespace-pre'
+
+/** What a state changed (or would): cmd.run's command and a file's diff as code, anything else as a tree. */
+function Changes({ state }: { state: StateResult }) {
+  const { cmd, diff, ...rest } = state.changes ?? {}
+  const more = Object.keys(rest).length > 0
+  return (
+    <>
+      {typeof cmd === 'string' && (
+        <pre className={CODE} aria-label="Command">
+          {cmd.trimEnd()}
+        </pre>
+      )}
+      {typeof diff === 'string' && (
+        <pre className={CODE} aria-label="Diff">
+          {diff.trimEnd()}
+        </pre>
+      )}
+      {more && (
+        <div className="mt-1.5 text-fg">
+          <JsonTree value={typeof cmd === 'string' || typeof diff === 'string' ? rest : state.changes} expandDepth={2} />
+        </div>
+      )}
+    </>
+  )
+}
+
 export function StateTable({ states }: { states: StateResult[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className="w-full min-w-[640px] table-fixed text-sm">
         <thead className="text-left text-xs uppercase tracking-wider text-muted">
           <tr>
             <th className="w-8 py-2 pr-2 font-medium" aria-label="Result" />
-            <th className="py-2 pr-4 font-medium">State</th>
+            <th className="w-1/3 py-2 pr-4 font-medium">State</th>
             <th className="py-2 pr-4 font-medium">Comment</th>
-            <th className="py-2 text-right font-medium">Time</th>
+            <th className="w-20 py-2 text-right font-medium">Time</th>
           </tr>
         </thead>
         <tbody>
@@ -124,22 +152,37 @@ export function StateTable({ states }: { states: StateResult[] }) {
                 <span className={cn('mt-1 block size-3 rounded-[3px]', dotClass(s))} title={dotLabel(s)} />
               </td>
               <td className="py-2 pr-4">
-                <div className="font-mono">{s.id}</div>
-                <div className="text-xs text-muted">
+                <div className="font-medium break-words">{s.id}</div>
+                <div className="font-mono text-xs break-all text-muted">
                   {s.function}
+                  {s.name && s.name !== s.id && ` · ${s.name.trim().split('\n')[0]}`}
                   {s.sls && ` · ${s.sls}`}
-                  {s.changed && <span className="ml-1.5 rounded bg-online/15 px-1 text-online">changed</span>}
+                </div>
+                {s.result === null ? (
+                  <span className="mt-0.5 inline-block rounded bg-warn/15 px-1 text-xs text-warn">would change</span>
+                ) : (
+                  s.changed && <span className="mt-0.5 inline-block rounded bg-online/15 px-1 text-xs text-online">changed</span>
+                )}
+                <div className="text-xs text-muted">
                   {s.jid && (
-                    <>
-                      {' · '}
-                      <Link to={`/jobs/${s.jid}`} className="text-accent hover:underline">
-                        its job
-                      </Link>
-                    </>
+                    <Link to={`/jobs/${s.jid}`} className="text-accent hover:underline">
+                      its job
+                    </Link>
                   )}
                 </div>
               </td>
-              <td className="py-2 pr-4 whitespace-pre-wrap text-muted">{s.comment || '—'}</td>
+              <td className="min-w-0 py-2 pr-4">
+                {/* What would change is often only in the comment (test mode, nothing in changes). */}
+                <div
+                  className={cn(
+                    'font-mono text-[13px] break-words whitespace-pre-wrap',
+                    s.result === true && !s.changed ? 'text-muted' : 'text-fg',
+                  )}
+                >
+                  {s.comment.trimEnd() || '—'}
+                </div>
+                <Changes state={s} />
+              </td>
               <td className="py-2 text-right whitespace-nowrap text-muted tabular-nums">
                 {s.duration_ms === null ? '—' : `${s.duration_ms < 1000 ? Math.round(s.duration_ms) + ' ms' : (s.duration_ms / 1000).toFixed(1) + ' s'}`}
               </td>

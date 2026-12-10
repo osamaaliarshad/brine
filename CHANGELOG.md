@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0] - 2026-12-10
+
+- **State runs say what each state changed, or would:** a job's state table now shows each
+  state's ID as its title (function, name and SLS under it), Salt's whole comment in monospace,
+  cmd.run's command and a file's diff as code, and other changes (new files, package versions)
+  as a tree. In test mode every state that would change says so, including those where only
+  the comment says what (pip.installed, service.running, group.present).
+
 ## [0.5.3] - 2026-12-09
 
 - **Shell scripts in color** in States › Files (`.sh`, `.bash`, or a `#!` line naming a shell):

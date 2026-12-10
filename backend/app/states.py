@@ -22,8 +22,19 @@ class StateResult(BaseModel):
     result: bool | None  # None: test mode, would change
     changed: bool
     comment: str
+    # What Salt says it changed, or in test mode would change: {"diff": ...} for files,
+    # {"cmd": ...} for cmd.run, {package: {"old", "new"}}, {"newfile": path}. Often empty in
+    # test mode, when only `comment` says what would happen.
+    changes: dict[str, Any] = {}
     duration_ms: float | None
     jid: str | None = None  # orchestration steps: the job the step started
+
+
+def _comment(comment: Any) -> str:
+    # Some states return a list of lines.
+    if isinstance(comment, list):
+        return "\n".join(str(line) for line in comment)
+    return "" if comment is None else str(comment)
 
 
 def unwrap_orchestration(data: Any) -> Any:
@@ -75,7 +86,8 @@ def parse_state_return(data: Any) -> list[StateResult] | None:
                     sls=value.get("__sls__"),
                     result=value.get("result"),
                     changed=bool(value.get("changes")),
-                    comment=str(value.get("comment", "")),
+                    comment=_comment(value.get("comment")),
+                    changes=changes if isinstance(changes := value.get("changes"), dict) else {},
                     duration_ms=float(duration) if isinstance(duration, int | float) else None,
                     jid=str(value["__jid__"]) if value.get("__jid__") else None,
                 ),

@@ -158,6 +158,9 @@ export type StateResult = {
   result: boolean | null
   changed: boolean
   comment: string
+  /** What Salt changed, or in test mode would change: {diff}, {cmd} for cmd.run, {package: {old, new}},
+   * {newfile}. Often empty in test mode, when only the comment says what would happen. */
+  changes?: Record<string, unknown>
   duration_ms: number | null
   /** Orchestration steps: the job the step started. */
   jid?: string | null
