@@ -532,13 +532,6 @@ export type Nodegroups = {
   ungrouped: string[]
 }
 
-export type StateTop = {
-  fetched_at: string
-  minions: Record<string, Record<string, string[]>>
-  missing: string[]
-  skipped: string[]
-}
-
 export type StateFile = { root: string; path: string }
 
 export type StateFileContent = { path: string; full_path: string; content: string; truncated: boolean }

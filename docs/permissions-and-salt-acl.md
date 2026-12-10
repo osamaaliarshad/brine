@@ -49,7 +49,6 @@ external_auth:
         - beacons.list$       # minion › Beacons, Automation › Beacons
         - schedule.list$      # minion › Schedules, Automation › Schedules
         - mine.valid$         # minion › Mine
-        - state.show_top$     # States › Top file
         - saltutil.running$
         - saltutil.refresh_grains$  # minion › Refresh grains (operators and admins)
       - '@runner':
@@ -57,9 +56,9 @@ external_auth:
         - jobs.list_job$      # backfilling job results from the job cache
         - jobs.list_jobs$
         - jobs.lookup_jid$
-        - manage.alived$
+        - manage.alived$      # Fleet: where each minion connects from (show_ip)
         - manage.status$      # presence polling (method: ping)
-        - manage.versions$
+        - manage.versions$    # Settings › Salt master version; Issues: minions on another
         - cache.grains$       # cached grains, nodegroup membership, presence diagnostics
         - state.orchestrate_show_sls$  # Orchestrations: each one's steps (renders, runs nothing)
       - '@wheel':

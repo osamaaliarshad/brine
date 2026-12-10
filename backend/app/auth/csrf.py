@@ -20,7 +20,7 @@ CROSS_SITE_OK = frozenset({"/api/auth/callback"})
 async def require_csrf_header(request: Request) -> None:
     if request.method not in SAFE_METHODS and not request.headers.get(CSRF_HEADER):
         raise HTTPException(403, f"writes need the {CSRF_HEADER} header")
-    # Some reads do work too (ask minions live, run state.show_top, write an audit entry).
+    # Some reads do work too (ask minions live, read the file roots, write an audit entry).
     # Browsers say where a request comes from: refuse reads another site sent someone to.
     if (
         request.headers.get("sec-fetch-site") == "cross-site"

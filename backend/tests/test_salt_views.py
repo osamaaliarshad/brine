@@ -94,24 +94,6 @@ def test_no_nodegroups_configured(api: Api) -> None:
     assert body["groups"] == [] and len(body["ungrouped"]) == 4
 
 
-def test_state_top_lists_states_per_minion(api: Api) -> None:
-    use(
-        api,
-        ScriptedSalt(
-            {
-                "state.show_top": {
-                    "rover-01": {"base": ["motd"]},
-                    "dock-01": {"base": ["motd", "dock"]},
-                    "rover-02": "Minion did not return",
-                }
-            }
-        ),
-    )
-    top = api.get("/api/states/top")
-    assert top["minions"] == {"dock-01": {"base": ["motd", "dock"]}, "rover-01": {"base": ["motd"]}}
-    assert top["missing"] == ["lonely", "rover-02"]
-
-
 def test_state_files_flattens_the_tree(api: Api) -> None:
     tree = {
         "/srv/salt": {"top.sls": "f", "motd.sls": "f", "web": {"init.sls": "f", "files": {}}},
@@ -168,7 +150,6 @@ def test_salt_views_report_salt_api_errors(api: Api) -> None:
         ScriptedSalt(
             {
                 "config.values": down,
-                "state.show_top": down,
                 "file_roots.list_env": down,
                 "beacons.list": down,
             }
@@ -176,7 +157,6 @@ def test_salt_views_report_salt_api_errors(api: Api) -> None:
     )
     for path in [
         "/api/nodegroups",
-        "/api/states/top",
         "/api/states/files",
         "/api/automation/beacons",
     ]:
@@ -206,7 +186,7 @@ def test_single_minion_live_view_skips_an_offline_minion(api: Api) -> None:
 
 
 def test_without_fresh_presence_everyone_is_asked(api: Api) -> None:
-    salt = use(api, ScriptedSalt({"state.show_top": {}}))
-    top = api.get("/api/states/top")
+    salt = use(api, ScriptedSalt({"schedule.list": {}}))
+    view = api.get("/api/automation/schedules")
     assert salt.calls[0][2]["tgt"] == "dock-01,lonely,rover-01,rover-02"
-    assert top["skipped"] == [] and len(top["missing"]) == 4
+    assert view["skipped"] == [] and len(view["missing"]) == 4

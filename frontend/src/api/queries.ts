@@ -46,7 +46,6 @@ import type {
   StateFile,
   StateFileContent,
   StateRuns,
-  StateTop,
   SystemStatus,
   User,
 } from '@/api/types'
@@ -460,15 +459,6 @@ export function useNodegroups(enabled: boolean) {
 }
 
 // Live views below run Salt functions on minions: fetch on open and on Refresh only.
-
-export function useStateTop(enabled: boolean) {
-  return useQuery({
-    queryKey: ['states', 'top'],
-    queryFn: () => fetchJson<StateTop>('/api/states/top'),
-    enabled,
-    staleTime: Infinity,
-  })
-}
 
 export function useStateFiles(enabled: boolean) {
   return useQuery({

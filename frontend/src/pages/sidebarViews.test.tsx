@@ -2,7 +2,6 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { beaconRows, describeWhen, scheduleRows } from '@/pages/automation/schedule'
-import { slsToPath } from '@/pages/states/sls'
 import { fleet, minion, mockApi, renderApp, systemStatus } from '@/test/render'
 
 const FLEET = fleet([minion('rover-01'), minion('rover-02'), minion('dock-01', { status: 'offline' })])
@@ -39,15 +38,6 @@ describe('schedule and beacon parsing', () => {
       { minion: 'dock-01', name: 'diskusage', config: '/=90%', enabled: false },
       { minion: 'rover-01', name: 'load', config: 'averages={"1m":[0,2]} interval=60', enabled: true },
     ])
-  })
-})
-
-describe('slsToPath', () => {
-  const files = [{ root: '/srv/salt', path: 'motd.sls' }, { root: '/srv/salt', path: 'web/nginx/init.sls' }]
-  it('resolves like Salt', () => {
-    expect(slsToPath('motd', files)).toBe('motd.sls')
-    expect(slsToPath('web.nginx', files)).toBe('web/nginx/init.sls')
-    expect(slsToPath('nope', files)).toBeNull()
   })
 })
 
@@ -101,18 +91,10 @@ describe('Fleet › Nodegroups', () => {
 })
 
 describe('States page', () => {
-  it('maps states to minions and opens their files', async () => {
-    const user = userEvent.setup()
+  it('shows the state files, colored as in an editor', async () => {
     mockApi({
-      '/api/fleet': FLEET,
       '/api/status': systemStatus(),
-      '/api/states/top': {
-        fetched_at: '2026-10-20T12:00:00Z',
-        minions: { 'rover-01': { base: ['motd'] }, 'dock-01': { base: ['motd', 'dock'] } },
-        missing: ['rover-02'],
-        skipped: ['rover-03'],
-      },
-      '/api/states/files': [{ root: '/srv/salt', path: 'dock.sls' }, { root: '/srv/salt', path: 'motd.sls' }, { root: '/srv/salt', path: 'top.sls' }],
+      '/api/states/files': [{ root: '/srv/salt', path: 'motd.sls' }, { root: '/srv/salt', path: 'top.sls' }],
       '/api/states/file': (url: URL) => ({
         path: url.searchParams.get('path'),
         full_path: `/srv/salt/${url.searchParams.get('path')}`,
@@ -120,52 +102,11 @@ describe('States page', () => {
         truncated: false,
       }),
     })
-    renderApp('/states')
-    const motd = (await screen.findByRole('link', { name: 'motd' })).closest('tr')!
-    expect(within(motd).getAllByRole('link').map((l) => l.textContent)).toEqual(['motd', 'dock-01', 'rover-01'])
-    expect(screen.getByText("Didn't answer: rover-02")).toBeInTheDocument()
-    expect(screen.getByText('Offline, not asked: rover-03')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('link', { name: 'motd' }))
+    renderApp('/states?file=motd.sls')
     expect(await screen.findByText('/srv/salt/motd.sls')).toBeInTheDocument()
-    // In color, as in an editor: the state's id, then its function.
-    expect(screen.getByText('/etc/motd')).toHaveClass('text-code-key')
+    expect(await screen.findByText('/etc/motd')).toHaveClass('text-code-key')
     expect(screen.getByText('file.managed')).toHaveClass('text-code-fn')
-  })
-
-  it('groups states by folder, with who each group reaches', async () => {
-    const user = userEvent.setup()
-    const web = ['web.nginx', 'web.certs', 'web.logs', 'web.app', 'web.cache', 'web.cdn', 'web.waf', 'web.php']
-    const common = ['common.users', 'common.ssh', 'common.ntp', 'common.motd', 'common.audit']
-    mockApi({
-      '/api/fleet': FLEET,
-      '/api/status': systemStatus(),
-      '/api/states/top': {
-        fetched_at: '2026-10-20T12:00:00Z',
-        minions: {
-          'rover-01': { base: ['motd', ...common] },
-          'dock-01': { base: ['motd', ...common, ...web] },
-        },
-        missing: [],
-        skipped: [],
-      },
-      '/api/states/files': [],
-    })
-    renderApp('/states')
-    // 14 states: groups start folded, as an overview.
-    const group = await screen.findByRole('button', { name: /^web/ })
-    expect(group).toHaveAttribute('aria-expanded', 'false')
-    expect(group).toHaveTextContent('web8 states')
-    expect(within(group.closest('tr')!).getAllByRole('link').map((l) => l.textContent)).toEqual(['dock-01'])
-    expect(screen.getByText('motd')).toBeInTheDocument() // no folder: always shown
-    expect(screen.queryByText('nginx')).toBeNull()
-
-    await user.click(group)
-    expect(screen.getByText('nginx')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Expand all' }))
-    expect(screen.getByText('ntp')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
-    expect(screen.queryByText('nginx')).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Top file' })).toBeNull()
   })
 })
 

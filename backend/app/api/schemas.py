@@ -190,13 +190,6 @@ class Nodegroups(BaseModel):
     ungrouped: list[str]  # accepted minions in no nodegroup
 
 
-class StateTop(BaseModel):
-    fetched_at: datetime
-    minions: dict[str, dict[str, list[str]]]  # minion -> saltenv -> SLS names
-    missing: list[str]  # asked, but didn't answer
-    skipped: list[str]  # offline per presence, so not asked
-
-
 class StateFile(BaseModel):
     root: str  # the file_roots directory it lives in
     path: str  # relative to that root

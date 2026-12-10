@@ -5,7 +5,7 @@ import type { LiveMessage } from '@/api/types'
 
 const DEBOUNCE_MS = 250
 
-// Queries that make Salt do work (ask minions live, run state.show_top, render every
+// Queries that make Salt do work (ask minions live, read the file roots, render every
 // orchestration) or write an audit entry. A reconnect mustn't re-run them in every open tab;
 // they refresh when someone asks.
 const ASKS_SALT = new Set(['minion-live', 'automation', 'states', 'orchestrations', 'nodegroups', 'reactors'])

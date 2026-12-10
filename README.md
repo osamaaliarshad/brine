@@ -139,8 +139,8 @@ Screenshots follow your light/dark preference and come from the demo fleet.
 
 ### Fleet
 
-Every minion at a glance: online now or last seen when, OS and Salt version, and any grain,
-package or check you choose as a column. Search, filter by status, sort, and pick columns (find
+Every minion at a glance: online now or last seen when, its address (where the master sees it
+connect from), OS and Salt version, and any grain, package or check you choose as a column. Search, filter by status, sort, and pick columns (find
 any grain, package or check the fleet reports and add it, reorder, remove; saved per browser,
 with the config's `fleet.columns` as the team default). Updates live as minions come and go.
 
@@ -174,7 +174,9 @@ reads when brine can't tell.
 Everything about one minion: connection and how long it's been that way, every grain with when
 it was collected, its packages and checks, recent jobs, and an online/offline timeline. History
 shows grain, package and check changes on one timeline. Pillar (values masked), beacons,
-schedules and mine are fetched live from the minion on demand.
+schedules and mine are fetched live from the minion on demand. Operators and admins can
+**Refresh grains** on an online minion: it re-reads them, custom grain modules included, and
+brine shows them at once (audited).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/minion-dark.png">
@@ -183,7 +185,9 @@ schedules and mine are fetched live from the minion on demand.
 
 **Packages** lists every package the minion has, and what each check printed, with when it last
 changed. Compare it with another minion, such as a golden robot, to see every difference, or see
-how the whole fleet differs from it:
+how the whole fleet differs from it. **Grains** compares the same way: what both report but
+differently, then what only one of them reports, leaving out what every machine has its own of
+(IDs, host names, addresses):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/packages-dark.png">
@@ -212,8 +216,10 @@ SaltGUI's Highstate page:
 ### Job
 
 One job in full: the command, who ran it, how long it took, which minions never answered, and each
-minion's result. State runs are broken down state by state; anything else is shown as a tree.
-Run it again, or stop it on the minions still running it.
+minion's result. State runs are broken down state by state, each under its state ID with Salt's
+comment and what it changed or, with `test=True`, would change: a file's diff in color, a
+command's shell line, packages and settings as old → new. Anything else is shown as a tree. Run
+it again, or stop it on the minions still running it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/job-dark.png">
@@ -260,13 +266,13 @@ without them brine stays read-only for keys and says so.
 
 ### States
 
-What the master tells each minion to be: the top file, grouped by folder and foldable, with the
-minions each state applies to (asked live, skipping minions that are offline), and the state
-files themselves in a folder tree, colored as in an editor (keys, state functions, Jinja).
+The state files in the master's file roots, in a folder tree, colored as in an editor: Salt
+states and other YAML (keys, state functions, Jinja), Python and shell scripts. Which states a
+minion gets, and what a run would change, are on its jobs (`state.apply … test=True`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/states-dark.png">
-  <img alt="States: the dock and motd states with the minions they apply to, rover-03 offline and not asked" src="docs/assets/screenshots/states-light.png">
+  <img alt="States: the demo's state files in a folder tree, motd.sls open and colored" src="docs/assets/screenshots/states-light.png">
 </picture>
 
 ### Orchestrations
@@ -326,8 +332,8 @@ shared. Read issues are a click away, to mark as unread.
 ### Audit log
 
 Admins only. Every sign-in (and every refused one, with the reason), sign-out, command run, key
-change, catch-up and look at sensitive data such as a minion's pillar, with who, when and from
-where.
+change, grains refresh, catch-up and look at sensitive data such as a minion's pillar, with who,
+when and from where. Behind Cloudflare Access, a sign-in is recorded once per Cloudflare session.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/audit-dark.png">
@@ -336,7 +342,8 @@ where.
 
 ### Settings
 
-What this brine is running with: the salt-api connection and service account, which presence
+What this brine is running with: the salt-api connection and service account, the Salt master's
+version (minions on another one show on Issues), which presence
 method is active, fleet defaults, packages and checks (how often, which checks, and the Salt
 lines they need), retention, database, and how sign-in and roles are set up (pattern counts, not
 who holds them). Secrets never leave the server. Plus per-browser choices: theme (light, dark or
@@ -353,12 +360,12 @@ follow the system) and resetting custom columns.
 YOUR EXISTING SETUP                 BRINE (docker compose up)
 ┌──────────────────────┐            ┌────────────────────────────────┐
 │ salt-master          │            │ backend (FastAPI)              │
-│ salt-api  ◀──────────┼── HTTPS ───┤  ├─ OIDC sign-in + sessions    │
+│ salt-api  ◀──────────┼── HTTPS ───┤  ├─ OIDC / Cloudflare sign-in  │
 │ minions (untouched)  │            │  ├─ salt-api client            │
 └──────────────────────┘            │  ├─ event listener → database  │
                                     │  ├─ roles + audit log          │
 ┌──────────────────────┐            │  └─ serves the web UI          │
-│ OIDC provider        │◀── login ──┤ database (SQLite / Postgres)   │
+│ OIDC or Cloudflare   │◀── login ──┤ database (SQLite / Postgres)   │
 └──────────────────────┘            └────────────────────────────────┘
 ```
 

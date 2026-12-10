@@ -1,20 +1,17 @@
-"""States on the master: which minions get which SLS (the top file), and the files themselves."""
+"""The state files in the master's file roots."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.api.deps import RuntimeDep, SessionDep
-from app.api.fleet import reachable
-from app.api.schemas import StateFile, StateFileContent, StateTop
+from app.api.deps import RuntimeDep
+from app.api.schemas import StateFile, StateFileContent
 from app.salt.client import SaltApiError
 
 router = APIRouter()
 
-TOP_TIMEOUT_SECONDS = 15
 MAX_FILE_CHARS = 512_000
 
 
@@ -28,33 +25,6 @@ def walk_files(tree: Any, prefix: str = "") -> list[str]:
         else:
             files.append(path)
     return files
-
-
-@router.get("/states/top", response_model=StateTop)
-async def state_top(runtime: RuntimeDep, session: SessionDep) -> StateTop:
-    """Each minion's states per environment, from `state.show_top` (asked live)."""
-    ask, skipped = await reachable(runtime, session)
-    try:
-        result = (
-            await runtime.client.local(
-                ",".join(ask), "state.show_top", tgt_type="list", salt_timeout=TOP_TIMEOUT_SECONDS
-            )
-            if ask
-            else {}
-        )
-    except SaltApiError as exc:
-        raise HTTPException(502, f"salt-api: {exc}") from exc
-    minions = {
-        mid: {env: [str(s) for s in sls] for env, sls in top.items() if isinstance(sls, list)}
-        for mid, top in sorted(result.items())
-        if isinstance(top, dict)
-    }
-    return StateTop(
-        fetched_at=datetime.now(UTC),
-        minions=minions,
-        missing=[m for m in ask if m not in minions],
-        skipped=skipped,
-    )
 
 
 @router.get("/states/files", response_model=list[StateFile])

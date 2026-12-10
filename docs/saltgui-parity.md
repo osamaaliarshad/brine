@@ -21,11 +21,11 @@ Your `saltgui_templates` keep working: brine reads them from the master config a
 
 | SaltGUI | brine | Notes |
 |---|---|---|
-| Login (eauth user and password) | OIDC sign-in | People never see Salt credentials |
+| Login (eauth user and password) | OIDC or Cloudflare Access sign-in | People never see Salt credentials |
 | `saltgui_pages` (menus per user) | Roles: viewer, operator, admin | Enforced by the server, not just hidden in the menu |
 | Minions | Fleet | Online / stale / offline with last seen, your choice of grain or package columns |
 | Grains (+ `saltgui_preview_grains`) | Fleet columns, Fleet › Grains & packages | Each grain's spread across the fleet; add it as a column in one click |
-| Grains of one minion | Minion › Grains | When they were collected, and their history as diffs |
+| Grains of one minion | Minion › Grains | When they were collected, their history as diffs, Refresh grains, and compared with another minion or the fleet |
 | Pillars (masked) | Minion › Pillar | Values masked; showing them isn't built yet |
 | Mine | Minion › Mine | |
 | Beacons, Schedules | Minion tabs, plus Automation for the whole fleet | Read-only for now; enable / disable isn't built yet |
@@ -33,7 +33,7 @@ Your `saltgui_templates` keep working: brine reads them from the master config a
 | Keys | Keys (and each minion page) | Accept / reject / delete: admins, fingerprint check, typed name, audited |
 | Jobs | Jobs | History kept in brine's database, longer than the master's job cache |
 | Job | Job | Run again; stop or kill it on minions still running it |
-| Highstate | Jobs › State runs | Each minion's latest state run, one square per state |
+| Highstate | Jobs › State runs | Each minion's latest state run, one square per state; a run's job shows each state's comment and changes (diffs in color) |
 | Events | Events | Reconnects by itself; a Reactors tab shows the master's reactor config |
 | Issues | Issues | Plus stale and never-seen minions, and minions presence can't see; each person can mark them as read until they change |
 | Options, `/stats` | Settings | |

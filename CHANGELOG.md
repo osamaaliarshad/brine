@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] - 2026-12-10
+
+- **States is just the state files now.** The Top file tab is gone, with `GET /api/states/top`;
+  which states a minion gets, and what a run would change, show on its `state.apply test=True`
+  job. brine no longer needs `state.show_top$` in its ACL (leaving it there is harmless).
+- **Docs** catch up with recent releases: Refresh grains, comparing grains, the job page's
+  state changes, the Fleet address, the master's version, and Cloudflare Access sign-in. The
+  States screenshots still show the old Top file tab.
+
 ## [0.6.1] - 2026-12-10
 
 - **Job page:** a file's diff in color (added lines green, removed red, the rest muted), and
