@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0] - 2026-12-11
+
+- **Comparing two minions** (Grains, and Packages) says how much matched too: "4 differences ·
+  72 grains the same on both". What matches is listed under the differences, folded, in
+  "The same on both"; the filter applies to it as well. The API's comparison has a new `same`
+  list beside `differences`.
+
 ## [0.7.1] - 2026-12-11
 
 - **Fleet › Grains & packages:** the list on the left no longer spills over the values beside it

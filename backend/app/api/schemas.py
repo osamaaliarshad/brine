@@ -318,6 +318,7 @@ class MinionComparison(BaseModel):
     minion: str
     sources_compared: list[str]  # both have a whole read of these: packages, then each check
     differences: list[InventoryDifference]  # by source (as above), then name
+    same: list[InventoryDifference] = []  # the same value on both, in the same order
 
 
 class AskRequest(BaseModel):

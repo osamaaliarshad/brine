@@ -1538,6 +1538,7 @@ def test_only_sources_both_have_read_whole_are_compared(
         "minion": "rover-03",
         "sources_compared": [],
         "differences": [],
+        "same": [],
     }
     # The reference's own answer cut short leaves that source out for everyone.
     later = now + MINUTE

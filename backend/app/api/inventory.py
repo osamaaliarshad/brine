@@ -559,6 +559,11 @@ async def compare_minion(
             for entry in entries
             if (a := ours.get(entry)) != (b := theirs.get(entry))
         ],
+        same=[
+            InventoryDifference(source=entry[0], name=entry[1], reference=a, minion=a)
+            for entry in sorted(ours.keys() & theirs.keys(), key=lambda e: (rank[e[0]], e[1]))
+            if (a := ours[entry]) == theirs[entry]
+        ],
     )
 
 
@@ -687,5 +692,10 @@ async def compare_minion_grains(
             InventoryDifference(source="grains", name=k, reference=a, minion=b)
             for k in sorted(ours.keys() | theirs.keys())
             if (a := ours.get(k)) != (b := theirs.get(k))
+        ],
+        same=[
+            InventoryDifference(source="grains", name=k, reference=a, minion=a)
+            for k in sorted(ours.keys() & theirs.keys())
+            if (a := ours[k]) == theirs[k]
         ],
     )

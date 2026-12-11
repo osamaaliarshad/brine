@@ -514,6 +514,8 @@ export type MinionComparison = {
   sources_compared: string[]
   /** By source (as above), then name. */
   differences: InventoryDifference[]
+  /** The same value on both, in the same order. */
+  same: InventoryDifference[]
 }
 
 export type AskResult = {

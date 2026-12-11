@@ -726,4 +726,8 @@ def test_grains_compare_leaves_out_what_every_machine_has_its_own_of(api: Api) -
         ("x", "1", None),
         ("y", None, "2"),
     ]
+    assert [(d["name"], d["reference"]) for d in diff["same"]] == [
+        ("hw:rev", "3"),
+        ("os", "Ubuntu"),
+    ]
     assert api.client.get("/api/grains/compare/c", params={"reference": "a"}).status_code == 404

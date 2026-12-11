@@ -295,6 +295,7 @@ describe('MinionPage', () => {
       minion,
       sources_compared: ['packages', 'rover-cli'],
       differences: [],
+      same: [],
       ...patch,
     })
     const { router } = renderWith(
@@ -371,6 +372,7 @@ describe('MinionPage', () => {
             { source: 'grains', name: 'hw:model', reference: 'R2', minion: 'R1' },
             { source: 'grains', name: 'app_version', reference: '2.4.1', minion: null },
           ],
+          same: [{ source: 'grains', name: 'os', reference: 'Ubuntu', minion: 'Ubuntu' }],
         },
         '/api/grains/compare': {
           reference: 'rover-01',
@@ -386,12 +388,18 @@ describe('MinionPage', () => {
     const table = await screen.findByRole('table', { name: 'Where rover-01 and rover-03 differ' })
     expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('Grain')
     // What both report but differently, then what only one reports, each under its own heading.
+    expect(screen.getByText('2 differences').parentElement).toHaveTextContent('2 differences · 1 grains the same on both')
     expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
       'Different values (1)',
       'hw:modelgrainR2R1',
       'Only rover-01 reports these (1)',
       'app_versiongrain2.4.1Not reported',
+      'The same on both (1)',
     ])
+    // What matches starts folded.
+    await user.click(within(table).getByRole('button', { name: 'The same on both (1)' }))
+    expect(within(table).getAllByRole('row').at(-1)).toHaveTextContent('osgrainUbuntuUbuntu')
+    await user.click(within(table).getByRole('button', { name: 'The same on both (1)' }))
     // rover-01's own grains aren't listed under the comparison, where they'd read as part of it.
     expect(screen.queryByRole('rowheader', { name: 'os' })).toBeNull()
     await user.type(screen.getByRole('searchbox', { name: 'Filter grains' }), 'r1')
@@ -457,6 +465,7 @@ describe('MinionPage', () => {
         minion: 'rover-03',
         sources_compared: ['packages'],
         differences: [{ source: 'packages', name: 'vim', reference: null, minion: '9.0' }],
+        same: [],
       },
     }).fetchMock
     const open = await screen.findByRole('button', { name: 'How the fleet differs from rover-01' })

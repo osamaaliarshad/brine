@@ -52,6 +52,7 @@ function Differences({
   filter: string
 }) {
   const comparison = useComparison(reference, other, grains)
+  const [showSame, setShowSame] = useState(false)
   if (comparison.isPending) return <p className={NOTE}>Comparing with {other}…</p>
   if (comparison.isError)
     return (
@@ -61,7 +62,7 @@ function Differences({
           : `Couldn't compare with ${other}: ${comparison.error.message}`}
       </p>
     )
-  const { differences, sources_compared: compared } = comparison.data
+  const { differences, same, sources_compared: compared } = comparison.data
   if (compared.length === 0)
     return (
       <p className={NOTE}>
@@ -70,9 +71,10 @@ function Differences({
     )
   const left = sources.map((s) => s.source).filter((s) => !compared.includes(s))
   const n = differences.length
-  const shown = filter
-    ? differences.filter((d) => [d.name, d.reference, d.minion].some((v) => v?.toLowerCase().includes(filter)))
-    : differences
+  const matches = (d: (typeof differences)[number]) =>
+    !filter || [d.name, d.reference, d.minion].some((v) => v?.toLowerCase().includes(filter))
+  const shown = differences.filter(matches)
+  const shownSame = same.filter(matches)
   // Grains: what both have but differently, then what only one of them reports.
   const groups: [string, typeof shown][] = grains
     ? [
@@ -81,19 +83,21 @@ function Differences({
         [`Only ${other} reports these`, shown.filter((d) => d.reference === null)],
       ]
     : [['', shown]]
+  const what = grains ? 'grains' : 'packages and checks'
   return (
     <>
       <div className={NOTE}>
         <p className="font-medium text-fg">
           {n === 0
-            ? `${reference} and ${other} have the same ${grains ? 'grains' : 'packages and checks'}.`
+            ? `${reference} and ${other} have the same ${what}.`
             : `${n} difference${n === 1 ? '' : 's'}`}
+          {same.length > 0 && <span className="font-normal text-muted"> · {same.length} {what} the same on both</span>}
         </p>
         {left.length > 0 && <p>Not compared: {sourcesPhrase(left)}, until both have been read in full.</p>}
         {grains && <p>Not compared: grains every machine has its own of (id, host names, addresses, machine IDs).</p>}
         {filter && shown.length < n && <p>Showing {shown.length} that match “{filter}”.</p>}
       </div>
-      {shown.length > 0 && (
+      {(shown.length > 0 || shownSame.length > 0) && (
         <table aria-label={`Where ${reference} and ${other} differ`} className="w-full table-fixed text-sm">
           <thead className="text-left text-xs uppercase tracking-wider text-muted">
             <tr>
@@ -102,9 +106,26 @@ function Differences({
               <th className="px-4 py-2 font-medium normal-case tracking-normal sm:pr-6">{other}</th>
             </tr>
           </thead>
-          {groups.map(([title, rows]) => rows.length > 0 && (
+          {[...groups, ['same', showSame ? shownSame : []] as const].map(([title, rows]) => (title === 'same' ? shownSame : rows).length > 0 && (
           <tbody key={title}>
-            {title && (
+            {title === 'same' ? (
+              <tr className="border-t bg-surface-2">
+                <th scope="rowgroup" colSpan={3} className="px-4 py-2 text-left font-medium sm:px-6">
+                  <button
+                    type="button"
+                    aria-expanded={showSame}
+                    onClick={() => setShowSame((s) => !s)}
+                    className="flex items-center gap-1.5 hover:text-accent"
+                  >
+                    <ChevronRight
+                      className={cn('size-4 shrink-0 text-muted transition-transform', showSame && 'rotate-90')}
+                      aria-hidden
+                    />
+                    The same on both <span className="font-normal text-muted">({shownSame.length})</span>
+                  </button>
+                </th>
+              </tr>
+            ) : title && (
               <tr className="border-t bg-surface-2">
                 <th scope="rowgroup" colSpan={3} className="px-4 py-2 text-left font-medium sm:px-6">
                   {title} <span className="font-normal text-muted">({rows.length})</span>
