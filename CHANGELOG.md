@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.1] - 2026-12-11
+
+- **Fleet › Grains & packages:** the list on the left no longer spills over the values beside it
+  when a grain or package name is long; long names are cut short with "…" instead.
+
 ## [0.7.0] - 2026-12-10
 
 - **States is just the state files now.** The Top file tab is gone, with `GET /api/states/top`;

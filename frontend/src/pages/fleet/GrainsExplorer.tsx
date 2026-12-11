@@ -195,7 +195,8 @@ export function GrainsExplorer({
     // gets an even share, or less if it's shorter; the other gets the rest.
     <div className="grid border-t md:min-h-[28rem] md:grow md:grid-cols-[18rem_1fr]">
       <div className="border-b md:relative md:border-r md:border-b-0">
-        <div className="md:absolute md:inset-0 md:grid md:grid-rows-[auto_auto_minmax(0,auto)_minmax(0,auto)] md:content-start">
+        {/* One column no wider than the sidebar: without it, a long name widened the grid past its border. */}
+        <div className="md:absolute md:inset-0 md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-[auto_auto_minmax(0,auto)_minmax(0,auto)] md:content-start md:*:min-w-0">
           <label className="m-3 flex h-9 items-center gap-2 rounded-lg border bg-bg px-2.5">
             <Search className="size-4 text-muted" aria-hidden />
             <input
