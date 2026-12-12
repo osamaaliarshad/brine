@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1] - 2026-12-12
+
+- **Live updates no longer wait for the job backfill.** On startup and after every reconnect,
+  brine imported up to 200 jobs from the master's job cache, one at a time, before handling a
+  single event: a command's results, presence and grains could lag by minutes on a busy master.
+  The backfill now runs beside the event stream. This was also the flaky Salt 3006 demo test.
+
 ## [0.8.0] - 2026-12-11
 
 - **Comparing two minions** (Grains, and Packages) says how much matched too: "4 differences ·

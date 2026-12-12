@@ -208,9 +208,9 @@ async def test_session_syncs_then_processes_events(make_collector: Any, sessions
     assert minions["rover-01"].grains == {"os": "Debian", "site": "a"}
     assert minions["rover-02"].grains_source == "master_cache"
 
-    # Backfilled from the job cache (brine's own job skipped), plus live jobs.
-    # brine's own grains refresh (g1) and the master-side wheel job aren't recorded.
-    assert set(jobs) == {"20261020100000000000", "j1", "r1"}
+    # Live jobs; brine's own grains refresh (g1) and the master-side wheel job aren't recorded.
+    # The backfill runs beside the events, so it may not be done when the stream ends.
+    assert {"j1", "r1"} <= set(jobs) <= {"20261020100000000000", "j1", "r1"}
     assert "salt-master_master" not in minions
     assert jobs["r1"].kind == "runner" and jobs["r1"].fun == "jobs.active"
     assert ("20261020100000000000", "rover-01") in returns
@@ -326,7 +326,7 @@ async def test_commands_run_through_brine_are_recorded_under_the_person(
         }
     }
     collector = make_collector(api)
-    await collector.sync()
+    await collector.backfill_jobs()
     ret = {"id": "rover-01", "fun": "test.ping", "success": True, "retcode": 0, "user": "brine"}
     # A return can beat brine writing the job down; it's still alice's.
     await collector.handle(ev("salt/job/c1/ret/rover-01", jid="c1", metadata=alice, **ret))
@@ -337,6 +337,29 @@ async def test_commands_run_through_brine_are_recorded_under_the_person(
         jobs = {j.jid: j for j in (await s.scalars(select(Job))).all()}
     assert set(jobs) == {"20261020110000000000", "c1"}
     assert {j.user for j in jobs.values()} == {"alice@example.com"}
+
+
+async def test_a_slow_backfill_doesnt_hold_up_live_events(
+    make_collector: Any, sessions: Sessions
+) -> None:
+    # On a fresh brine, the backfill is up to 200 jobs.list_job calls in a row; a command's
+    # returns arriving meanwhile must be recorded straight away, not after it.
+    api = FakeSaltApi([])
+    stuck = asyncio.Event()
+    real_runner = api.runner
+
+    async def runner(fun: str, **kwargs: Any) -> Any:
+        if fun == "jobs.list_job":
+            await stuck.wait()  # never set: the backfill never finishes
+        return await real_runner(fun, **kwargs)
+
+    api.runner = runner  # type: ignore[method-assign]
+    ret = {"id": "rover-01", "fun": "test.echo", "success": True, "retcode": 0, "return": "hi"}
+    api.batches = [[ev("salt/job/c1/ret/rover-01", jid="c1", user="alice", **ret)]]
+    await asyncio.wait_for(make_collector(api).run_session(), timeout=5)
+    async with sessions() as s:
+        assert await s.get(JobReturn, ("c1", "rover-01")) is not None
+        assert await s.get(Job, "20261020100000000000") is None  # still backfilling
 
 
 async def test_reconnects_dont_ask_the_whole_fleet_for_grains_again(make_collector: Any) -> None:

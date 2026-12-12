@@ -158,6 +158,7 @@ class Collector:
                 asyncio.create_task(self._presence_loop(), name="presence-poll"),
                 asyncio.create_task(self._grains_loop(), name="grains-refresh"),
                 asyncio.create_task(self._read_master_version(), name="master-version"),
+                asyncio.create_task(self._backfill_in_background(), name="job-backfill"),
             ]
             while True:
                 item = await queue.get()
@@ -205,7 +206,7 @@ class Collector:
         await self._sync_fingerprints("*")
         await self._observe_presence(initial=True)
         await self._sync_grains()
-        await self._backfill_jobs()
+        # The job cache is backfilled beside the event loop (_backfill_in_background), not here.
 
     async def _sync_fingerprints(self, match: str) -> None:
         finger = await key_fingerprints(self.client, match)
@@ -263,7 +264,20 @@ class Collector:
         changes.merge(await self.ingest.presence_blind(cached if isinstance(cached, dict) else {}))
         self._publish(changes)
 
-    async def _backfill_jobs(self) -> None:
+    async def _backfill_in_background(self) -> None:
+        """Off the sync path: up to `backfill_limit` jobs.list_job calls, one at a time, mustn't
+        hold up live events (a command's returns, presence) for that long. Cut short by a
+        reconnect, it runs again with the next session."""
+        try:
+            await self.backfill_jobs()
+        except asyncio.CancelledError:
+            raise
+        except SaltApiError as exc:
+            log.warning("couldn't backfill jobs from the master's job cache: %s", exc)
+        except Exception:
+            log.exception("job backfill crashed")
+
+    async def backfill_jobs(self) -> None:
         limit = self.settings.jobs.backfill_limit
         if limit == 0:
             return
