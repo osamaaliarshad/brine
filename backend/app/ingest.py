@@ -106,10 +106,15 @@ class Ingest:
         self._lock = asyncio.Lock()
 
     def is_housekeeping(self, user: str | None, fun: str) -> bool:
-        """Jobs brine doesn't record: its own calls (grains refreshes, polls, backfill lookups)
-        and the pings the master runs for `manage.status`. Their effects (fresh grains, proof a
+        """Jobs brine doesn't record: its own calls (grains refreshes, polls, backfill lookups),
+        the pings the master runs for `manage.status`, and `saltutil.find_job`, the master's
+        "still running?" check every 10 s on any slow job. Their effects (fresh grains, proof a
         minion is alive) are still applied."""
-        return user == self._service_user or (user == "salt" and fun == "test.ping")
+        return (
+            user == self._service_user
+            or (user == "salt" and fun == "test.ping")
+            or fun == "saltutil.find_job"
+        )
 
     async def _get_or_create(self, s: AsyncSession, mid: str, key_state: str) -> Minion:
         minion = await s.get(Minion, mid)

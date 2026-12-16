@@ -201,6 +201,8 @@ async def test_return_before_new_still_records_job(ingest: Ingest, sessions: Ses
 async def test_housekeeping_jobs_are_not_recorded(ingest: Ingest, sessions: Sessions) -> None:
     await ingest.job_new(jid="mine", kind="local", fun="grains.items", at=T0, user="brine")
     await ingest.job_new(jid="poll", kind="local", fun="test.ping", at=T0, user="salt")
+    await ingest.job_new(jid="find", kind="local", fun="saltutil.find_job", at=T0, user="salt")
+    await ingest.job_new(jid="find2", kind="local", fun="saltutil.find_job", at=T0, user="root")
     await ingest.job_new(jid="real", kind="local", fun="state.apply", at=T0, user="salt")
     async with sessions() as s:
         assert set((await s.scalars(select(Job.jid))).all()) == {"real"}
