@@ -91,6 +91,15 @@ def _later(current: datetime | None, candidate: datetime) -> datetime:
     return candidate if current is None or candidate > current else current
 
 
+def _set_sync_run(job: Job, metadata: Any) -> None:
+    """Mark an aqua.sync re-sync job with its run, from its Salt metadata."""
+    run = metadata.get("aqua_sync") if isinstance(metadata, dict) else None
+    if isinstance(run, str) and 0 < len(run) <= 64:
+        reason = metadata.get("reason")
+        job.sync_run = run
+        job.sync_reason = reason if isinstance(reason, str) and len(reason) <= 16 else None
+
+
 class Ingest:
     def __init__(
         self,
@@ -524,10 +533,12 @@ class Ingest:
         target_type: str | None = None,
         user: str | None = None,
         minions: list[str] | None = None,
+        metadata: Any = None,
         from_job_cache: bool = False,
     ) -> Changes:
         """`from_job_cache`: `at` comes from the master's job cache (worked out from the jid,
-        in the master's local time), so it never moves a job brine has already recorded."""
+        in the master's local time), so it never moves a job brine has already recorded.
+        `metadata`: the job's Salt metadata."""
         if self.is_housekeeping(user, fun):
             return Changes()
         async with self._lock, self._sessions() as s, s.begin():
@@ -547,6 +558,7 @@ class Ingest:
             # "salt", but brine has already recorded the person who ran the orchestration.
             job.user = job.user or user
             job.minions = minions or []
+            _set_sync_run(job, metadata)
         return Changes(jobs={jid})
 
     async def command_started(
@@ -797,6 +809,7 @@ class Ingest:
         success: bool | None,
         retcode: int | None,
         user: str | None = None,
+        metadata: Any = None,
     ) -> Changes:
         record = not self.is_housekeeping(user, fun)
         changes = Changes(jobs={jid} if record else set())
@@ -805,7 +818,9 @@ class Ingest:
                 job = await s.get(Job, jid)
                 if job is None:
                     # The return beat (or replaced) the job's `new` event.
-                    s.add(Job(jid=jid, kind=kind, fun=fun, started_at=at, user=user))
+                    job = Job(jid=jid, kind=kind, fun=fun, started_at=at, user=user)
+                    s.add(job)
+                _set_sync_run(job, metadata)
                 ret = await s.get(JobReturn, (jid, minion_id))
                 if ret is None:
                     ret = JobReturn(jid=jid, minion_id=minion_id, returned_at=at, data=data)

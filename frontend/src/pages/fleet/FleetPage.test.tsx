@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { InventoryKey } from '@/api/types'
@@ -705,5 +705,51 @@ describe('FleetPage', () => {
     mockApi({ '/api/fleet': fleet([]), '/api/status': systemStatus() })
     renderApp('/')
     expect(await screen.findByText(/No minions yet/)).toBeInTheDocument()
+  })
+
+  it('checks presence now and shows the answer', async () => {
+    const user = userEvent.setup()
+    let checked = false
+    const answers: unknown[] = [
+      new Response(null, { status: 204 }),
+      new Response(JSON.stringify({ detail: 'salt-api: down' }), { status: 502 }),
+    ]
+    mockApi({
+      '/api/fleet': () => (checked ? fleet(FLEET.minions, { presence: { method: 'connected', checked_at: ago(1) } }) : FLEET),
+      '/api/status': systemStatus(),
+      '/api/fleet/presence/check': (_: URL, init?: RequestInit) => {
+        expect(init?.method).toBe('POST')
+        checked = true
+        return answers.shift()
+      },
+    })
+    renderApp('/')
+    await user.click(await screen.findByRole('button', { name: 'Check now' }))
+    expect(await screen.findByText('Presence checked just now (via connected)')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Check now' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('salt-api: down')
+  })
+
+  it('offers Run command on each nodegroup to those who may run', async () => {
+    const me = (role: string) => ({ email: 'o@example.com', name: 'O', picture: null, role, provider: 'oidc' })
+    const responses = (role: string) => ({
+      '/api/fleet': FLEET,
+      '/api/status': systemStatus(),
+      '/api/auth/me': me(role),
+      '/api/capabilities': { manage_keys: { allowed: false, missing: [] }, commands: ['*'] },
+      '/api/nodegroups': { groups: [{ name: 'rovers', expression: 'G@role:rover', members: ['rover-01'] }], ungrouped: ['dock-01'] },
+    })
+    mockApi(responses('operator'))
+    renderApp('/?tab=nodegroups')
+    await screen.findByText('rovers')
+    // The page header's, and the nodegroup's; not "Not in any nodegroup", which isn't one.
+    const links = await screen.findAllByRole('link', { name: 'Run command' })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/run', '/run?target=rovers&type=nodegroup'])
+    cleanup()
+
+    mockApi(responses('viewer'))
+    renderApp('/?tab=nodegroups')
+    await screen.findByText('rovers')
+    expect(screen.queryByRole('link', { name: 'Run command' })).toBeNull()
   })
 })

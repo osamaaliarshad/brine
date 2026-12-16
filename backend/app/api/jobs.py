@@ -20,6 +20,7 @@ from app.api.schemas import (
     StateDot,
     StateRun,
     StateRuns,
+    SyncRun,
 )
 from app.auth.users import CurrentUser
 from app.catchup import ANSWER_WAIT
@@ -140,6 +141,30 @@ async def catch_ups(
     }
 
 
+def _filters(
+    job: Any, fun: str | None, kind: str | None, q: str | None, minion: str | None
+) -> list[Any]:
+    """The jobs list's filters, on `job` (Job, or an alias of it)."""
+    where = []
+    if fun:
+        where.append(job.fun == fun)
+    if kind:
+        where.append(job.kind == kind)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        where.append(
+            or_(
+                job.fun.ilike(like),
+                job.target.ilike(like),
+                job.user.ilike(like),
+                job.jid.like(like),
+            )
+        )
+    if minion:
+        where.append(job.jid.in_(select(JobReturn.jid).where(JobReturn.minion_id == minion)))
+    return where
+
+
 @router.get("/jobs", response_model=JobPage)
 async def list_jobs(
     session: SessionDep,
@@ -150,23 +175,25 @@ async def list_jobs(
     q: str | None = Query(None, description="search function, target, user, or jid"),
     kind: Literal["local", "runner"] | None = Query(None),
 ) -> JobPage:
-    query = _with_counts()
-    if fun:
-        query = query.where(Job.fun == fun)
-    if kind:
-        query = query.where(Job.kind == kind)
-    if q and q.strip():
-        like = f"%{q.strip()}%"
-        query = query.where(
+    """Newest first. A re-sync run (Job.sync_run) is one entry, with all its jobs as `sync`
+    steps: it's paged as its newest job that matches the filters, so it's never split
+    across pages."""
+    newer = aliased(Job)
+    newer_in_run = (
+        select(newer.jid)
+        .where(
+            newer.sync_run == Job.sync_run,
             or_(
-                Job.fun.ilike(like),
-                Job.target.ilike(like),
-                Job.user.ilike(like),
-                Job.jid.like(like),
-            )
+                newer.started_at > Job.started_at,
+                and_(newer.started_at == Job.started_at, newer.jid > Job.jid),
+            ),
+            *_filters(newer, fun, kind, q, minion),
         )
-    if minion:
-        query = query.where(Job.jid.in_(select(JobReturn.jid).where(JobReturn.minion_id == minion)))
+        .exists()
+    )
+    query = _with_counts().where(
+        *_filters(Job, fun, kind, q, minion), or_(Job.sync_run.is_(None), ~newer_in_run)
+    )
     if before:
         cursor = await session.get(Job, before)
         if cursor is None:
@@ -183,9 +210,42 @@ async def list_jobs(
         )
     ).all()
     page = rows[:limit]
-    late = await catch_ups(session, [row[0].jid for row in page])
+    runs = {row[0].sync_run for row in page if row[0].sync_run}
+    steps = (
+        (
+            await session.execute(
+                _with_counts().where(Job.sync_run.in_(runs)).order_by(Job.started_at, Job.jid)
+            )
+        ).all()
+        if runs
+        else []
+    )
+    late = await catch_ups(session, [row[0].jid for row in [*page, *steps]])
     jobs = [_summary(row, late.get(row[0].jid, NO_CATCH_UPS)) for row in page]
+    if runs:
+        changed = await _changed(
+            session, [row[0].jid for row in steps if row[0].fun == "state.apply"]
+        )
+        for job, row in zip(jobs, page, strict=True):
+            if run := row[0].sync_run:
+                mine = [r for r in steps if r[0].sync_run == run]
+                apply = next((r[0].jid for r in mine if r[0].fun == "state.apply"), None)
+                job.sync = SyncRun(
+                    id=run,
+                    reason=row[0].sync_reason,
+                    steps=[_summary(r, late.get(r[0].jid, NO_CATCH_UPS)) for r in mine],
+                    changed=changed.get(apply) if apply else None,
+                )
     return JobPage(jobs=jobs, next_before=jobs[-1].jid if len(rows) > limit else None)
+
+
+async def _changed(session: AsyncSession, jids: list[str]) -> dict[str, int]:
+    """For each of these state runs that has returned: how many states it changed (or would)."""
+    changed: dict[str, int] = {}
+    for ret in await session.scalars(select(JobReturn).where(JobReturn.jid.in_(jids))):
+        states = parse_state_return(ret.data) or []
+        changed[ret.jid] = changed.get(ret.jid, 0) + sum(1 for s in states if s.changed)
+    return changed
 
 
 @router.get("/jobs/state-runs", response_model=StateRuns)

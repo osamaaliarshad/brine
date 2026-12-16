@@ -1,6 +1,6 @@
 import { CircleCheck, CircleDashed, CircleX } from 'lucide-react'
 import { Link } from 'react-router'
-import type { JobSummary, StateDot, StateResult } from '@/api/types'
+import type { JobSummary, StateDot, StateResult, SyncRun } from '@/api/types'
 import { JsonTree } from '@/components/JsonView'
 import { Pill } from '@/components/ui'
 import { cn } from '@/lib/cn'
@@ -53,6 +53,43 @@ export function JobOutcome({ job }: { job: JobSummary }) {
       {job.expected > 0 ? `${job.returned}/${job.expected}` : 'Done'}
       {late}
       {pending > 0 && <span className="text-muted">· {pending} missing</span>}
+    </span>
+  )
+}
+
+/** A re-sync run's result is its state.apply's, the step that changes the machine: "2 changed",
+ * "No changes", "state.apply failed", or "Running" until it returns. Other failed steps follow. */
+export function SyncOutcome({ run }: { run: SyncRun }) {
+  const apply = run.steps.find((s) => s.fun === 'state.apply')
+  const failedSteps = run.steps.filter((s) => s !== apply && s.failed > 0).length
+  const others = failedSteps > 0 && (
+    <span className="text-danger">
+      · {failedSteps} other step{failedSteps === 1 ? '' : 's'} failed
+    </span>
+  )
+  if (apply && apply.failed > 0)
+    return (
+      <span className="inline-flex items-center gap-1.5 text-danger">
+        <CircleX className="size-4" aria-hidden />
+        state.apply failed
+        {others}
+      </span>
+    )
+  if (!apply || apply.returned === 0) {
+    const running = !!apply || run.steps.some((s) => s.returned === 0)
+    return (
+      <span className="inline-flex items-center gap-1.5 text-muted">
+        <CircleDashed className="size-4" aria-hidden />
+        {running ? 'Running' : 'No state.apply'}
+        {others}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-online">
+      <CircleCheck className="size-4" aria-hidden />
+      {run.changed ? `${run.changed} changed` : 'No changes'}
+      {others}
     </span>
   )
 }

@@ -1,6 +1,8 @@
-import { Search } from 'lucide-react'
+import { ChevronRight, Search } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { type JobFilters, useJobs, useStateRuns } from '@/api/queries'
+import type { JobSummary, SyncRun } from '@/api/types'
 import { PageHeader } from '@/components/PageHeader'
 import { Tabs } from '@/components/Tabs'
 import { Card } from '@/components/ui'
@@ -8,7 +10,7 @@ import { cn } from '@/lib/cn'
 import { formatAbsolute, formatRelative, useNow } from '@/lib/time'
 import { useKeptFor } from '@/lib/useKeptFor'
 import { useTab } from '@/lib/useTab'
-import { JobOutcome, StateDots, StateLegend, Target } from '@/pages/jobs/parts'
+import { JobOutcome, StateDots, StateLegend, SyncOutcome, Target } from '@/pages/jobs/parts'
 
 const TABS = [
   { key: 'all', label: 'All jobs' },
@@ -23,6 +25,69 @@ const KINDS: { value: JobFilters['kind']; label: string }[] = [
 
 function Empty({ children }: { children: React.ReactNode }) {
   return <div className="border-t px-6 py-12 text-center text-muted">{children}</div>
+}
+
+function JobRow({ job, now, step = false }: { job: JobSummary; now: number; step?: boolean }) {
+  return (
+    <tr className={cn('border-t align-middle hover:bg-surface-2/40', step && 'bg-surface-2/20')}>
+      <td className={cn('max-w-80 px-4 py-3 sm:pl-6', step && 'pl-10 sm:pl-12')}>
+        <Link to={`/jobs/${job.jid}`} className="font-mono hover:text-accent">
+          {job.fun}
+        </Link>
+        <div className="truncate text-xs text-muted">{job.jid}</div>
+      </td>
+      <td className="px-4 py-3">
+        <Target job={job} />
+      </td>
+      <td className="px-4 py-3">{job.user ?? <span className="text-muted">—</span>}</td>
+      <td className="px-4 py-3 whitespace-nowrap" title={formatAbsolute(job.started_at)}>
+        {formatRelative(job.started_at, now)}
+      </td>
+      <td className="px-4 py-3 whitespace-nowrap">
+        <JobOutcome job={job} />
+      </td>
+    </tr>
+  )
+}
+
+/** A re-sync run of the master's aqua.sync reactor: one row, its result its state.apply's; opens
+ * to its jobs. */
+function SyncRows({ job, run, now }: { job: JobSummary; run: SyncRun; now: number }) {
+  const [open, setOpen] = useState(false)
+  const started = run.steps[0]?.started_at ?? job.started_at
+  const n = run.steps.length
+  const label = [`Re-sync ${job.target ?? ''}`.trim(), run.reason, `${n} job${n === 1 ? '' : 's'}`]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <>
+      <tr className="border-t align-middle hover:bg-surface-2/40">
+        <td className="max-w-80 px-4 py-3 sm:pl-6">
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            className="inline-flex items-center gap-1 text-left hover:text-accent"
+          >
+            <ChevronRight className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')} aria-hidden />
+            {label}
+          </button>
+          <div className="truncate pl-5 text-xs text-muted">Run {run.id}</div>
+        </td>
+        <td className="px-4 py-3">
+          <Target job={job} />
+        </td>
+        <td className="px-4 py-3">{job.user ?? <span className="text-muted">—</span>}</td>
+        <td className="px-4 py-3 whitespace-nowrap" title={formatAbsolute(started)}>
+          {formatRelative(started, now)}
+        </td>
+        <td className="px-4 py-3 whitespace-nowrap">
+          <SyncOutcome run={run} />
+        </td>
+      </tr>
+      {open && run.steps.map((s) => <JobRow key={s.jid} job={s} now={now} step />)}
+    </>
+  )
 }
 
 function AllJobs({ now }: { now: number }) {
@@ -100,26 +165,14 @@ function AllJobs({ now }: { now: number }) {
               </tr>
             </thead>
             <tbody>
-              {jobs.map((job) => (
-                <tr key={job.jid} className="border-t align-middle hover:bg-surface-2/40">
-                  <td className="max-w-80 px-4 py-3 sm:pl-6">
-                    <Link to={`/jobs/${job.jid}`} className="font-mono hover:text-accent">
-                      {job.fun}
-                    </Link>
-                    <div className="truncate text-xs text-muted">{job.jid}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Target job={job} />
-                  </td>
-                  <td className="px-4 py-3">{job.user ?? <span className="text-muted">—</span>}</td>
-                  <td className="px-4 py-3 whitespace-nowrap" title={formatAbsolute(job.started_at)}>
-                    {formatRelative(job.started_at, now)}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <JobOutcome job={job} />
-                  </td>
-                </tr>
-              ))}
+              {jobs.map((job) =>
+                job.sync ? (
+                  // Keyed by run: it stays open as its newer jobs come in.
+                  <SyncRows key={job.sync.id} job={job} run={job.sync} now={now} />
+                ) : (
+                  <JobRow key={job.jid} job={job} now={now} />
+                ),
+              )}
             </tbody>
           </table>
         </div>

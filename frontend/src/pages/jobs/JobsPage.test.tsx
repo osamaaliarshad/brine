@@ -51,6 +51,44 @@ describe('JobsPage', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('shows a re-sync run as one row with its state.apply result, opening to its jobs', async () => {
+    const user = userEvent.setup()
+    const funs = ['saltutil.sync_all', 'saltutil.refresh_pillar', 'grains.items', 'state.show_top', 'state.apply']
+    const steps = funs.map((fun, i) => job(`s${i}`, { fun, target: 'encore', user: 'salt', expected: 1, returned: 1, succeeded: 1 }))
+    const run = (id: string, patch: Partial<JobSummary>[], changed: number | null) =>
+      job(`${id}-4`, {
+        target: 'encore',
+        user: 'salt',
+        sync: { id, reason: 'connect', steps: steps.map((s, i) => ({ ...s, ...patch[i] })), changed },
+      })
+    const fail = { failed: 1, succeeded: 0 }
+    mockApi({
+      '/api/jobs': {
+        jobs: [
+          run('r1', [], 2),
+          run('r2', [{}, fail, {}, {}, fail], 0),
+          run('r3', [{}, {}, {}, {}, { returned: 0, succeeded: 0 }], null),
+          job('1', { fun: 'cmd.run' }),
+        ],
+        next_before: null,
+      },
+      '/api/status': systemStatus(),
+    })
+    renderApp('/jobs')
+    const [changed, failed, running] = await screen.findAllByRole('button', { name: 'Re-sync encore · connect · 5 jobs' })
+    expect(within(changed!.closest('tr')!).getByText('2 changed')).toBeInTheDocument()
+    expect(within(failed!.closest('tr')!).getByText('state.apply failed')).toBeInTheDocument()
+    expect(within(failed!.closest('tr')!).getByText('· 1 other step failed')).toBeInTheDocument()
+    expect(within(running!.closest('tr')!).getByText('Running')).toBeInTheDocument()
+    // Collapsed: its jobs aren't rows of their own.
+    expect(screen.queryByRole('link', { name: 'saltutil.sync_all' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'cmd.run' })).toBeInTheDocument()
+
+    await user.click(changed!)
+    expect(changed).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('link', { name: /^(saltutil|grains|state)\./ }).map((l) => l.textContent)).toEqual(funs)
+  })
+
   it('lists jobs with target, user, and outcome', async () => {
     mockApi({
       '/api/jobs': {

@@ -381,6 +381,16 @@ class JobSummary(BaseModel):
     failed: int
     caught_up: int  # minions that missed it and answered a catch-up run of it later
     catching_up: int  # minions that missed it whose catch-up run may still bring an answer
+    # In the jobs list, a re-sync run of the master's aqua.sync reactor stands for all its jobs.
+    sync: SyncRun | None = None
+
+
+class SyncRun(BaseModel):
+    id: str
+    reason: str | None  # "connect" or "change"
+    steps: list[JobSummary]  # oldest first
+    # States its state.apply changed (or would, in test mode); None until it has returned.
+    changed: int | None
 
 
 class JobPage(BaseModel):

@@ -149,7 +149,10 @@ class InventoryChange(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
-    __table_args__ = (Index("ix_jobs_started_at", "started_at"),)
+    __table_args__ = (
+        Index("ix_jobs_started_at", "started_at"),
+        Index("ix_jobs_sync_run", "sync_run"),
+    )
 
     jid: Mapped[str] = mapped_column(String(32), primary_key=True)
     # "local" for minion jobs (salt/job/*), "runner" for master-side runs (salt/run/*).
@@ -162,6 +165,11 @@ class Job(Base):
     started_at: Mapped[datetime]
     # Minions the master expected to answer (local jobs only).
     minions: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # A re-sync run of the master's aqua.sync reactor, from the job's Salt metadata
+    # (`{"aqua_sync": <run id>, "reason": "connect" | "change"}`): the Jobs list shows a run's
+    # jobs as one row.
+    sync_run: Mapped[str | None] = mapped_column(String(64))
+    sync_reason: Mapped[str | None] = mapped_column(String(16))
 
 
 class JobReturn(Base):
