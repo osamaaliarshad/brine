@@ -273,6 +273,26 @@ def test_jobs_list_shows_a_re_sync_run_as_one_entry(api: Api) -> None:
     assert only["jid"] == "r1-2" and len(only["sync"]["steps"]) == 5
 
 
+def test_a_re_sync_runs_runner_job_is_one_of_its_steps(api: Api) -> None:
+    api.seed(
+        api.ingest.job_new,
+        jid="r1",
+        kind="runner",
+        fun="aqua.sync",
+        at=NOW + timedelta(seconds=9),
+        target="master",
+        user="Reactor",
+    )
+    seed_sync_run(api, "r1", NOW + timedelta(seconds=10))
+    (entry,) = api.get("/api/jobs")["jobs"]
+    assert [s["jid"] for s in entry["sync"]["steps"]][:2] == ["r1", "r1-0"]
+    assert len(entry["sync"]["steps"]) == 6
+    # Shown as its runner alone, the run still has its reason and every step.
+    (only,) = api.get("/api/jobs", kind="runner")["jobs"]
+    assert only["jid"] == "r1" and only["sync"]["reason"] == "connect"
+    assert len(only["sync"]["steps"]) == 6
+
+
 def test_jobs_list_never_splits_a_re_sync_run_across_pages(api: Api) -> None:
     seed_jobs(api)
     seed_sync_run(api, "r1", NOW + timedelta(seconds=10))

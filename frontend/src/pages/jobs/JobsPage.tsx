@@ -56,7 +56,9 @@ function SyncRows({ job, run, now }: { job: JobSummary; run: SyncRun; now: numbe
   const [open, setOpen] = useState(false)
   const started = run.steps[0]?.started_at ?? job.started_at
   const n = run.steps.length
-  const label = [`Re-sync ${job.target ?? ''}`.trim(), run.reason, `${n} job${n === 1 ? '' : 's'}`]
+  // The run's minion and user, not its master-side aqua.sync runner's (target "master").
+  const lead = run.steps.find((s) => s.kind === 'local') ?? job
+  const label = [`Re-sync ${lead.target ?? ''}`.trim(), run.reason, `${n} job${n === 1 ? '' : 's'}`]
     .filter(Boolean)
     .join(' · ')
   return (
@@ -75,9 +77,9 @@ function SyncRows({ job, run, now }: { job: JobSummary; run: SyncRun; now: numbe
           <div className="truncate pl-5 text-xs text-muted">Run {run.id}</div>
         </td>
         <td className="px-4 py-3">
-          <Target job={job} />
+          <Target job={lead} />
         </td>
-        <td className="px-4 py-3">{job.user ?? <span className="text-muted">—</span>}</td>
+        <td className="px-4 py-3">{lead.user ?? <span className="text-muted">—</span>}</td>
         <td className="px-4 py-3 whitespace-nowrap" title={formatAbsolute(started)}>
           {formatRelative(started, now)}
         </td>

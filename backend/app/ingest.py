@@ -91,13 +91,26 @@ def _later(current: datetime | None, candidate: datetime) -> datetime:
     return candidate if current is None or candidate > current else current
 
 
-def _set_sync_run(job: Job, metadata: Any) -> None:
-    """Mark an aqua.sync re-sync job with its run, from its Salt metadata."""
+def _is_sync_runner(job: Job) -> bool:
+    return job.kind == "runner" and job.fun == "aqua.sync"
+
+
+async def _set_sync_run(s: AsyncSession, job: Job, metadata: Any) -> None:
+    """Mark an aqua.sync re-sync job with its run, from its Salt metadata. The run id is the
+    aqua.sync runner's own jid, so the runner job joins its run too, whichever arrives first."""
+    if _is_sync_runner(job):
+        in_run = select(Job.jid).where(Job.sync_run == job.jid, Job.jid != job.jid).limit(1)
+        if await s.scalar(in_run) is not None:
+            job.sync_run = job.jid
+        return
     run = metadata.get("aqua_sync") if isinstance(metadata, dict) else None
     if isinstance(run, str) and 0 < len(run) <= 64:
         reason = metadata.get("reason")
         job.sync_run = run
         job.sync_reason = reason if isinstance(reason, str) and len(reason) <= 16 else None
+        runner = await s.get(Job, run)
+        if runner is not None and _is_sync_runner(runner):
+            runner.sync_run = run
 
 
 class Ingest:
@@ -558,7 +571,7 @@ class Ingest:
             # "salt", but brine has already recorded the person who ran the orchestration.
             job.user = job.user or user
             job.minions = minions or []
-            _set_sync_run(job, metadata)
+            await _set_sync_run(s, job, metadata)
         return Changes(jobs={jid})
 
     async def command_started(
@@ -820,7 +833,7 @@ class Ingest:
                     # The return beat (or replaced) the job's `new` event.
                     job = Job(jid=jid, kind=kind, fun=fun, started_at=at, user=user)
                     s.add(job)
-                _set_sync_run(job, metadata)
+                await _set_sync_run(s, job, metadata)
                 ret = await s.get(JobReturn, (jid, minion_id))
                 if ret is None:
                     ret = JobReturn(jid=jid, minion_id=minion_id, returned_at=at, data=data)

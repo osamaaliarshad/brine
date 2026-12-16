@@ -232,6 +232,22 @@ async def test_re_sync_jobs_record_their_run(ingest: Ingest, sessions: Sessions)
     assert jobs == {"s1": ("run-1", "connect"), "s2": ("run-1", "connect"), "plain": (None, None)}
 
 
+async def test_the_re_sync_runner_joins_its_run(ingest: Ingest, sessions: Sessions) -> None:
+    """aqua.sync uses its own jid as the run id: its runner job joins the run whether it
+    arrives before or after the run's minion jobs, and a runner with no run stays alone."""
+    sync = {"aqua_sync": "R1", "reason": "connect"}
+    await ingest.job_new(jid="R1", kind="runner", fun="aqua.sync", at=T0, user="Reactor")
+    await ingest.job_new(jid="a1", kind="local", fun="grains.items", at=T0, metadata=sync)
+    await ingest.job_new(
+        jid="b1", kind="local", fun="grains.items", at=T0, metadata={**sync, "aqua_sync": "R2"}
+    )
+    await ingest.job_new(jid="R2", kind="runner", fun="aqua.sync", at=T0, user="Reactor")
+    await ingest.job_new(jid="R3", kind="runner", fun="aqua.sync", at=T0, user="Reactor")
+    async with sessions() as s:
+        jobs = {j.jid: j.sync_run for j in (await s.scalars(select(Job))).all()}
+    assert jobs == {"R1": "R1", "a1": "R1", "b1": "R2", "R2": "R2", "R3": None}
+
+
 async def test_grains_items_returns_update_grains(ingest: Ingest, sessions: Sessions) -> None:
     changes = await ingest.job_return(
         jid="g1",
