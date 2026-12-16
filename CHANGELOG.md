@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.9.0] - 2026-12-16
 
 - **The jobs list no longer fills with `saltutil.find_job`.** The master sends one every 10 s
   to ask whether a slow job (a `sync_all` on a busy minion, say) is still running; each showed
