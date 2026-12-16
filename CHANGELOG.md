@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.1] - 2026-12-16
+
+- **Jobs: a re-sync row now includes the master's own `aqua.sync` runner job,** instead of
+  that job showing as a row of its own beside every run. The salt repo's `aqua.sync` now uses
+  its runner jid as the run id (aquasatellite/salt#6); runs from before that stay as they were.
+  The row is named after the run's minion even when the runner is all a filter matches.
+- **Fleet: pressing Refresh is plain to see.** The button shows pressed and the icon spins for
+  at least a full turn, even when the refetch is over at once. With reduced motion it keeps the
+  colour and doesn't spin.
+
 ## [0.9.0] - 2026-12-16
 
 - **The jobs list no longer fills with `saltutil.find_job`.** The master sends one every 10 s
