@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import inventory
 from app.api.deps import RuntimeDep, SessionDep
+from app.api.errors import salt_http_error
 from app.api.inventory import inventory_cells
 from app.api.schemas import (
     CatchUpRun,
@@ -41,6 +42,7 @@ from app.models import (
 )
 from app.presence import is_fresh, read_presence
 from app.runtime import Runtime
+from app.salt.client import SaltApiError
 from app.status import Status, minion_status
 
 router = APIRouter()
@@ -271,6 +273,16 @@ async def fleet(
         presence=presence,
         minions=accepted,
     )
+
+
+@router.post("/fleet/presence/check", status_code=204)
+async def check_presence(runtime: RuntimeDep) -> None:
+    """Check which minions are online now, as the presence poll does. Open to every role, as
+    it only reads (like Read now); the fleet updates when the answer is stored."""
+    try:
+        await runtime.collector.check_presence()
+    except SaltApiError as exc:
+        raise salt_http_error(exc) from exc
 
 
 @router.get("/grains/keys", response_model=list[GrainKey])

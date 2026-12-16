@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.9.0] - 2026-12-16
+
+- **The jobs list no longer fills with `saltutil.find_job`.** The master sends one every 10 s
+  to ask whether a slow job (a `sync_all` on a busy minion, say) is still running; each showed
+  up as its own job. brine now skips them, like the master's `test.ping` polls.
+- **Jobs: a re-sync run is one row.** The master's `aqua.sync` reactor starts up to five jobs
+  on a minion each time (`saltutil.sync_all` through `state.apply`); they now show as one row,
+  "Re-sync encore · connect · 5 jobs", that opens to list them. The row's result is the
+  `state.apply`'s: what it changed, that it failed, or that it's still running. brine reads the
+  run from the jobs' Salt metadata (`aqua_sync`, `reason`); the API's jobs list gives each run
+  as one entry with its jobs under `sync`, and never splits one across pages.
+- **Fleet › Nodegroups:** each nodegroup has a Run command button, for those who may run
+  commands. It opens Run with the nodegroup as the target.
+- **Fleet: Check now** beside "Presence checked …" checks which minions are online straight
+  away, as the presence poll does, instead of waiting for the next poll. Open to every role,
+  like Read now. With presence events, it asks `minions.connected`, the same check.
+
 ## [0.8.2] - 2026-12-16
 
 - **Fleet › Columns:** drag a grain, package or check to where you want it, instead of moving

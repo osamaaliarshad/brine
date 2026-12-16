@@ -91,6 +91,15 @@ def _later(current: datetime | None, candidate: datetime) -> datetime:
     return candidate if current is None or candidate > current else current
 
 
+def _set_sync_run(job: Job, metadata: Any) -> None:
+    """Mark an aqua.sync re-sync job with its run, from its Salt metadata."""
+    run = metadata.get("aqua_sync") if isinstance(metadata, dict) else None
+    if isinstance(run, str) and 0 < len(run) <= 64:
+        reason = metadata.get("reason")
+        job.sync_run = run
+        job.sync_reason = reason if isinstance(reason, str) and len(reason) <= 16 else None
+
+
 class Ingest:
     def __init__(
         self,
@@ -106,10 +115,15 @@ class Ingest:
         self._lock = asyncio.Lock()
 
     def is_housekeeping(self, user: str | None, fun: str) -> bool:
-        """Jobs brine doesn't record: its own calls (grains refreshes, polls, backfill lookups)
-        and the pings the master runs for `manage.status`. Their effects (fresh grains, proof a
+        """Jobs brine doesn't record: its own calls (grains refreshes, polls, backfill lookups),
+        the pings the master runs for `manage.status`, and `saltutil.find_job`, the master's
+        "still running?" check every 10 s on any slow job. Their effects (fresh grains, proof a
         minion is alive) are still applied."""
-        return user == self._service_user or (user == "salt" and fun == "test.ping")
+        return (
+            user == self._service_user
+            or (user == "salt" and fun == "test.ping")
+            or fun == "saltutil.find_job"
+        )
 
     async def _get_or_create(self, s: AsyncSession, mid: str, key_state: str) -> Minion:
         minion = await s.get(Minion, mid)
@@ -519,10 +533,12 @@ class Ingest:
         target_type: str | None = None,
         user: str | None = None,
         minions: list[str] | None = None,
+        metadata: Any = None,
         from_job_cache: bool = False,
     ) -> Changes:
         """`from_job_cache`: `at` comes from the master's job cache (worked out from the jid,
-        in the master's local time), so it never moves a job brine has already recorded."""
+        in the master's local time), so it never moves a job brine has already recorded.
+        `metadata`: the job's Salt metadata."""
         if self.is_housekeeping(user, fun):
             return Changes()
         async with self._lock, self._sessions() as s, s.begin():
@@ -542,6 +558,7 @@ class Ingest:
             # "salt", but brine has already recorded the person who ran the orchestration.
             job.user = job.user or user
             job.minions = minions or []
+            _set_sync_run(job, metadata)
         return Changes(jobs={jid})
 
     async def command_started(
@@ -792,6 +809,7 @@ class Ingest:
         success: bool | None,
         retcode: int | None,
         user: str | None = None,
+        metadata: Any = None,
     ) -> Changes:
         record = not self.is_housekeeping(user, fun)
         changes = Changes(jobs={jid} if record else set())
@@ -800,7 +818,9 @@ class Ingest:
                 job = await s.get(Job, jid)
                 if job is None:
                     # The return beat (or replaced) the job's `new` event.
-                    s.add(Job(jid=jid, kind=kind, fun=fun, started_at=at, user=user))
+                    job = Job(jid=jid, kind=kind, fun=fun, started_at=at, user=user)
+                    s.add(job)
+                _set_sync_run(job, metadata)
                 ret = await s.get(JobReturn, (jid, minion_id))
                 if ret is None:
                     ret = JobReturn(jid=jid, minion_id=minion_id, returned_at=at, data=data)

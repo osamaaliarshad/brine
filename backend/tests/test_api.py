@@ -222,6 +222,67 @@ def test_jobs_filters(api: Api) -> None:
     assert api.client.get("/api/jobs", params={"before": "nope"}).status_code == 400
 
 
+def seed_sync_run(api: Api, run: str, at: datetime, reason: str = "connect") -> None:
+    """A re-sync run on minion a: its five jobs, state.apply changing one state."""
+    sync = {"aqua_sync": run, "reason": reason}
+    funs = ["saltutil.sync_all", "saltutil.refresh_pillar", "grains.items"]
+    for i, fun in enumerate([*funs, "state.show_top", "state.apply"]):
+        api.seed(
+            api.ingest.job_new,
+            jid=f"{run}-{i}",
+            kind="local",
+            fun=fun,
+            at=at + timedelta(seconds=i),
+            target="a",
+            target_type="glob",
+            user="salt",
+            minions=["a"],
+            metadata=sync,
+        )
+    api.seed(
+        api.ingest.job_return,
+        jid=f"{run}-4",
+        kind="local",
+        minion_id="a",
+        fun="state.apply",
+        at=at + timedelta(seconds=5),
+        data={
+            "file_|-motd_|-/etc/motd_|-managed": {"result": True, "changes": {"diff": "+hi"}},
+            "pkg_|-curl_|-curl_|-installed": {"result": True, "changes": {}},
+        },
+        success=True,
+        retcode=0,
+        user="salt",
+        metadata=sync,
+    )
+
+
+def test_jobs_list_shows_a_re_sync_run_as_one_entry(api: Api) -> None:
+    seed_jobs(api)  # j1, j3, j4 at NOW + 0..3 s
+    seed_sync_run(api, "r1", NOW + timedelta(seconds=10))
+    jobs = api.get("/api/jobs")["jobs"]
+    assert [j["jid"] for j in jobs] == ["r1-4", "j4", "j3", "j1"]
+    run = jobs[0]["sync"]
+    assert (run["id"], run["reason"], run["changed"]) == ("r1", "connect", 1)
+    assert run["steps"][0]["fun"] == "saltutil.sync_all"
+    assert len(run["steps"]) == 5 and all(s["sync"] is None for s in run["steps"])
+    assert jobs[1]["sync"] is None
+
+    # A filter picks the runs with a matching job; the entry still has every step.
+    (only,) = api.get("/api/jobs", fun="grains.items")["jobs"]
+    assert only["jid"] == "r1-2" and len(only["sync"]["steps"]) == 5
+
+
+def test_jobs_list_never_splits_a_re_sync_run_across_pages(api: Api) -> None:
+    seed_jobs(api)
+    seed_sync_run(api, "r1", NOW + timedelta(seconds=10))
+    seed_sync_run(api, "r2", NOW + timedelta(seconds=20))
+    page1 = api.get("/api/jobs", limit=2)
+    assert [j["jid"] for j in page1["jobs"]] == ["r2-4", "r1-4"]
+    page2 = api.get("/api/jobs", limit=2, before=page1["next_before"])
+    assert [j["jid"] for j in page2["jobs"]] == ["j4", "j3"]
+
+
 def test_job_detail(api: Api) -> None:
     seed_jobs(api)
     api.seed(
@@ -666,6 +727,36 @@ def test_refresh_grains_errors(api: Api) -> None:
     )
     resp = post("a")
     assert resp.status_code == 403 and "isn't allowed" in resp.json()["detail"]
+
+
+class FakePresenceClient(FakeLiveClient):
+    async def wheel(self, fun: str, **kwargs: Any) -> Any:
+        self.calls.append(("", fun, kwargs))
+        if isinstance(self.result, Exception):
+            raise self.result
+        return list(self.result)
+
+
+def use_presence_client(api: Api, fake: FakePresenceClient) -> None:
+    api.client.app.state.runtime.collector.client = fake  # type: ignore[attr-defined]
+
+
+def test_check_presence_now(api: Api) -> None:
+    seed_fleet(api, presence_at=NOW - timedelta(hours=1))  # stale: a online, b offline
+    fake = FakePresenceClient({"b": True})
+    use_presence_client(api, fake)
+    assert api.client.post("/api/fleet/presence/check", headers=CSRF).status_code == 204
+    assert [fun for _, fun, _ in fake.calls] == ["minions.connected"]  # events can't be asked
+    statuses = {m["id"]: m["status"] for m in api.get("/api/fleet")["minions"]}
+    assert statuses == {"a": "offline", "b": "online"}
+    # Asked again straight away, the check just made is as good as a new one.
+    assert api.client.post("/api/fleet/presence/check", headers=CSRF).status_code == 204
+    assert len(fake.calls) == 1
+
+
+def test_check_presence_reports_salt_api_errors(api: Api) -> None:
+    use_presence_client(api, FakePresenceClient(SaltApiUnavailable("down")))
+    assert api.client.post("/api/fleet/presence/check", headers=CSRF).status_code == 502
 
 
 # lemon: resolving its own hostname gives every local address, the Docker bridge first.

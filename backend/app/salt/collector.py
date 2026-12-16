@@ -77,6 +77,8 @@ class _StreamEnded(Exception):
 # A stream that closes cleanly after at least this long (a proxy's idle timeout, brine's own
 # silence limit) is picked straight back up: no "disconnected", no backoff.
 QUIET_RECONNECT_AFTER = timedelta(seconds=30)
+# Check now (check_presence) doesn't check again within this of the last poll.
+PRESENCE_CHECK_GAP = timedelta(seconds=5)
 
 
 class Backoff:
@@ -114,6 +116,9 @@ class Collector:
         self.event_log = event_log or EventLog()
         self.status = CollectorStatus(since=clock(), down_since=clock())
         self._presence_event_at: datetime | None = None
+        # The last poll's time, and one check at a time when someone asks (check_presence).
+        self._presence_polled_at: datetime | None = None
+        self._presence_lock = asyncio.Lock()
         # When brine last asked every minion for fresh grains (survives reconnects).
         self._grains_asked_at: datetime | None = None
 
@@ -314,9 +319,19 @@ class Collector:
         window = timedelta(seconds=2 * self.settings.presence.poll_seconds)
         return self.clock() - self._presence_event_at <= window
 
-    async def _observe_presence(self, *, initial: bool = False) -> None:
+    async def check_presence(self) -> None:
+        """Check presence now, as the poll does, whatever the method: the master's presence
+        events can't be asked for, so `events` polls `minions.connected`, the same check. One
+        that finished in the last few seconds is as good as a new one."""
+        async with self._presence_lock:
+            last = self._presence_polled_at
+            if last is not None and self.clock() - last < PRESENCE_CHECK_GAP:
+                return
+            await self._observe_presence(force=True)
+
+    async def _observe_presence(self, *, initial: bool = False, force: bool = False) -> None:
         method = self.settings.presence.method
-        if method == "events" or (method == "auto" and self._events_active()):
+        if not force and (method == "events" or (method == "auto" and self._events_active())):
             return
         now = self.clock()
         if method == "ping":
@@ -328,6 +343,7 @@ class Collector:
             used = "connected"
         self.status.presence_method = used
         self._publish(await self.ingest.presence(present, at=now, method=used))
+        self._presence_polled_at = self.clock()
 
     async def _presence_loop(self) -> None:
         if self.settings.presence.method == "events":
@@ -389,6 +405,7 @@ class Collector:
                 success=d.get("success"),
                 retcode=d.get("retcode"),
                 user=user,
+                metadata=d.get("metadata"),
             )
             changes.merge(await self._inventory_return(mid, m["jid"], fun, user, d, at))
         elif m := _JOB_NEW.match(tag):
@@ -402,6 +419,7 @@ class Collector:
                 target_type=d.get("tgt_type"),
                 user=d.get("user"),
                 minions=d.get("minions") or [],
+                metadata=d.get("metadata"),
             )
         elif m := _RUN_NEW.match(tag):
             changes = await self.ingest.job_new(
@@ -514,6 +532,7 @@ async def import_job(
         target_type=info.get("Target-type"),
         user=user,
         minions=info.get("Minions") or [],
+        metadata=info.get("Metadata"),
         from_job_cache=True,
     )
     for mid, result in (info.get("Result") or {}).items():
@@ -530,6 +549,7 @@ async def import_job(
                 success=result.get("success"),
                 retcode=result.get("retcode"),
                 user=user,
+                metadata=info.get("Metadata"),
             )
         )
     return changes

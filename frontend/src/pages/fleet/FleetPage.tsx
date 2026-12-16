@@ -1,10 +1,19 @@
-import { CircleAlert, TerminalSquare, Unplug } from 'lucide-react'
+import { CircleAlert, RefreshCw, TerminalSquare, Unplug } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { attentionCount, useCapabilities, useFleet, useIssues, useMe, useSystemStatus } from '@/api/queries'
+import {
+  attentionCount,
+  useCapabilities,
+  useCheckPresence,
+  useFleet,
+  useIssues,
+  useMe,
+  useSystemStatus,
+} from '@/api/queries'
 import type { SystemStatus } from '@/api/types'
 import { PageHeader } from '@/components/PageHeader'
 import { Card } from '@/components/ui'
+import { cn } from '@/lib/cn'
 import { formatAbsolute, formatRelative, useNow } from '@/lib/time'
 import { Tabs } from '@/components/Tabs'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -56,6 +65,30 @@ function ConnectionBanner({ status, now }: { status: SystemStatus | undefined; n
         {status.salt_api.error && <div className="mt-1 text-muted">{status.salt_api.error}</div>}
       </div>
     </div>
+  )
+}
+
+/** Check now which minions are online. Open to every role, like Read now: it only reads. */
+function CheckPresenceNow() {
+  const check = useCheckPresence()
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => check.mutate()}
+        disabled={check.isPending}
+        title="Check now which minions are online"
+        className="flex h-7 items-center gap-1.5 rounded-lg border px-2 text-fg hover:bg-surface-2 disabled:opacity-50"
+      >
+        <RefreshCw className={cn('size-3.5', check.isPending && 'animate-spin')} aria-hidden />
+        {check.isPending ? 'Checking…' : 'Check now'}
+      </button>
+      {check.isError && (
+        <span role="alert" className="text-danger">
+          {check.error.message}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -119,6 +152,7 @@ export function FleetPage() {
                 Presence checked {formatRelative(presence?.checked_at, now)}
                 {presence?.method && presence.method !== 'events' && ` (via ${presence.method})`}
               </span>
+              <CheckPresenceNow />
               <span aria-hidden>•</span>
               <span title={formatAbsolute(grainsAt)}>
                 Grains updated{' '}
@@ -162,7 +196,7 @@ export function FleetPage() {
             }
           />
         )}
-        {tab === 'nodegroups' && <NodegroupsView statusOf={statusOf} />}
+        {tab === 'nodegroups' && <NodegroupsView statusOf={statusOf} canRun={canRun} />}
         {tab === 'minions' && (
           <>
             <FleetToolbar

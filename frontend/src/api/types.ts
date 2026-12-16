@@ -146,6 +146,18 @@ export type JobSummary = {
   caught_up: number
   /** Minions that missed it whose catch-up run may still bring an answer. */
   catching_up: number
+  /** In the jobs list, a re-sync run of the master's aqua.sync reactor stands for all its jobs. */
+  sync?: SyncRun | null
+}
+
+export type SyncRun = {
+  id: string
+  /** "connect" or "change". */
+  reason: string | null
+  /** Oldest first. */
+  steps: JobSummary[]
+  /** States its state.apply changed (or would, in test mode); null until it has returned. */
+  changed: number | null
 }
 
 export type JobPage = { jobs: JobSummary[]; next_before: string | null }

@@ -201,9 +201,35 @@ async def test_return_before_new_still_records_job(ingest: Ingest, sessions: Ses
 async def test_housekeeping_jobs_are_not_recorded(ingest: Ingest, sessions: Sessions) -> None:
     await ingest.job_new(jid="mine", kind="local", fun="grains.items", at=T0, user="brine")
     await ingest.job_new(jid="poll", kind="local", fun="test.ping", at=T0, user="salt")
+    await ingest.job_new(jid="find", kind="local", fun="saltutil.find_job", at=T0, user="salt")
+    await ingest.job_new(jid="find2", kind="local", fun="saltutil.find_job", at=T0, user="root")
     await ingest.job_new(jid="real", kind="local", fun="state.apply", at=T0, user="salt")
     async with sessions() as s:
         assert set((await s.scalars(select(Job.jid))).all()) == {"real"}
+
+
+async def test_re_sync_jobs_record_their_run(ingest: Ingest, sessions: Sessions) -> None:
+    sync = {"aqua_sync": "run-1", "reason": "connect"}
+    await ingest.job_new(
+        jid="s1", kind="local", fun="saltutil.sync_all", at=T0, user="salt", metadata=sync
+    )
+    # A return that beats its job's `new` event brings the run too.
+    await ingest.job_return(
+        jid="s2",
+        kind="local",
+        minion_id="a",
+        fun="state.apply",
+        at=T0,
+        data={},
+        success=True,
+        retcode=0,
+        user="salt",
+        metadata=sync,
+    )
+    await ingest.job_new(jid="plain", kind="local", fun="test.version", at=T0, metadata={"x": 1})
+    async with sessions() as s:
+        jobs = {j.jid: (j.sync_run, j.sync_reason) for j in (await s.scalars(select(Job))).all()}
+    assert jobs == {"s1": ("run-1", "connect"), "s2": ("run-1", "connect"), "plain": (None, None)}
 
 
 async def test_grains_items_returns_update_grains(ingest: Ingest, sessions: Sessions) -> None:

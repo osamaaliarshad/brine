@@ -256,6 +256,17 @@ export function useRefreshGrains(id: string) {
   })
 }
 
+/** Check now which minions are online; the fleet shows the answer. */
+export function useCheckPresence() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => postJson<void>('/api/fleet/presence/check', {}),
+    onSuccess: () => {
+      for (const queryKey of [queryKeys.fleet, queryKeys.status]) void client.invalidateQueries({ queryKey })
+    },
+  })
+}
+
 export function useReactors(enabled: boolean) {
   return useQuery({
     queryKey: ['reactors'],
