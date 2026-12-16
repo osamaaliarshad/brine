@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.2] - 2026-12-16
+
+- **Fleet › Columns:** drag a grain, package or check to where you want it, instead of moving
+  it one place at a time with arrows. Works with touch too; from the keyboard, focus its grip
+  and use the up and down arrow keys.
+
 ## [0.8.1] - 2026-12-12
 
 - **Live updates no longer wait for the job backfill.** On startup and after every reconnect,

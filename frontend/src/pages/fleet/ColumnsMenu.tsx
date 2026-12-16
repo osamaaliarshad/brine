@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Columns3, Plus, X } from 'lucide-react'
+import { Columns3, GripVertical, Plus, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { INVENTORY_KEYS_LIMIT, inventoryKeysQuery, useGrainKeys, useInventoryKeys } from '@/api/queries'
@@ -154,6 +154,114 @@ function AddColumn({ columns, onAdd }: { columns: string[]; onAdd: (key: string)
   )
 }
 
+/** Where the dragged column goes in `order`: before the first other row whose middle is below the
+ * pointer. Rows are measured where they are now, already reordered by the drag so far. */
+export function dropOrder(order: string[], dragged: string, y: number, middleOf: (grain: string) => number): string[] {
+  const others = order.filter((g) => g !== dragged)
+  const at = others.filter((g) => middleOf(g) < y).length
+  return [...others.slice(0, at), dragged, ...others.slice(at)]
+}
+
+/** The grain columns in their order: drag a row (or its grip) to move it; on the grip, the
+ * arrow keys move it one place. */
+function GrainList({
+  columns,
+  onChange,
+}: {
+  columns: Column[]
+  onChange: (grains: string[]) => void
+}) {
+  const grains = columns.map((c) => c.grain)
+  const rows = useRef(new Map<string, HTMLLIElement>())
+  // While dragging: which column, and the order it would drop in.
+  const [drag, setDrag] = useState<{ grain: string; order: string[] } | null>(null)
+
+  useEffect(() => {
+    if (!drag) return
+    const move = (event: PointerEvent) =>
+      setDrag((d) => {
+        if (!d) return d
+        const middleOf = (g: string) => {
+          const r = rows.current.get(g)?.getBoundingClientRect()
+          return r ? r.top + r.height / 2 : 0
+        }
+        const order = dropOrder(d.order, d.grain, event.clientY, middleOf)
+        return order.join('\n') === d.order.join('\n') ? d : { ...d, order }
+      })
+    const drop = () => {
+      if (drag.order.join('\n') !== grains.join('\n')) onChange(drag.order)
+      setDrag(null)
+    }
+    const cancel = () => setDrag(null)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', drop)
+    window.addEventListener('pointercancel', cancel)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', drop)
+      window.removeEventListener('pointercancel', cancel)
+    }
+  }, [drag, grains, onChange])
+
+  const byGrain = new Map(columns.map((c) => [c.grain, c]))
+  const shown = drag ? drag.order.map((g) => byGrain.get(g)!) : columns
+  return (
+    <ul aria-label="Grain and package columns, in order">
+      {shown.map((col, i) => (
+        <li
+          key={col.grain}
+          ref={(el) => {
+            if (el) rows.current.set(col.grain, el)
+            else rows.current.delete(col.grain)
+          }}
+          onPointerDown={(event) => {
+            // The remove button is a button, not a place to start a drag.
+            if (event.button !== 0 || (event.target as Element).closest('[data-no-drag]')) return
+            event.preventDefault() // no text selection while dragging
+            setDrag({ grain: col.grain, order: grains })
+          }}
+          className={cn(
+            'flex cursor-grab touch-none items-center gap-1 rounded-lg py-0.5 pr-1 pl-0.5 select-none hover:bg-surface-2',
+            drag?.grain === col.grain && 'cursor-grabbing bg-surface-2 shadow-md ring-1 ring-border',
+          )}
+        >
+          <button
+            type="button"
+            className={cn(ICON_BTN, 'cursor-grab')}
+            aria-label={`Move ${col.label}`}
+            title="Drag to reorder, or use the arrow keys"
+            onKeyDown={(event) => {
+              const delta = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+              if (!delta) return
+              event.preventDefault()
+              const next = moveGrain(grains, col.grain, delta)
+              if (next !== grains) onChange(next)
+            }}
+          >
+            <GripVertical className="size-3.5" aria-hidden />
+          </button>
+          <span className="min-w-0 flex-1 truncate text-sm" title={keyDescription(col.grain)}>
+            {col.label}
+            <ColumnNote column={col} />
+          </span>
+          <span className="sr-only">
+            , {i + 1} of {shown.length}
+          </span>
+          <button
+            type="button"
+            data-no-drag
+            className={ICON_BTN}
+            aria-label={`Remove ${col.label}`}
+            onClick={() => onChange(grains.filter((g) => g !== col.grain))}
+          >
+            <X className="size-3.5" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Beside a column's label: a grain's path when the label differs, or whether it's a package or check. */
 function ColumnNote({ column }: { column: Column }) {
   const kind = keyKind(column.grain)
@@ -263,42 +371,7 @@ export function ColumnsMenu({
           {grainColumns.length === 0 && (
             <p className="px-2 py-1 text-sm text-muted">None. Add a grain, package or check below.</p>
           )}
-          <ul>
-            {grainColumns.map((col, i) => (
-              <li key={col.grain} className="flex items-center gap-1 rounded-lg py-0.5 pr-1 pl-2 hover:bg-surface-2">
-                <span className="min-w-0 flex-1 truncate text-sm" title={keyDescription(col.grain)}>
-                  {col.label}
-                  <ColumnNote column={col} />
-                </span>
-                <button
-                  type="button"
-                  className={ICON_BTN}
-                  disabled={i === 0}
-                  aria-label={`Move ${col.label} left`}
-                  onClick={() => onChangeGrains(moveGrain(grains, col.grain, -1))}
-                >
-                  <ArrowUp className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className={ICON_BTN}
-                  disabled={i === grainColumns.length - 1}
-                  aria-label={`Move ${col.label} right`}
-                  onClick={() => onChangeGrains(moveGrain(grains, col.grain, 1))}
-                >
-                  <ArrowDown className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className={ICON_BTN}
-                  aria-label={`Remove ${col.label}`}
-                  onClick={() => onChangeGrains(grains.filter((g) => g !== col.grain))}
-                >
-                  <X className="size-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <GrainList columns={grainColumns} onChange={onChangeGrains} />
 
           <AddColumn
             columns={grains}

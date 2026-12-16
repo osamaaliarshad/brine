@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { InventoryKey } from '@/api/types'
@@ -238,7 +238,9 @@ describe('FleetPage', () => {
     expect(await screen.findByRole('columnheader', { name: /osfinger/ })).toBeInTheDocument()
     expect(api).toHaveBeenCalledWith('/api/fleet?column=site&column=app_version&column=osfinger', expect.anything())
 
-    await user.click(within(menu).getByRole('button', { name: 'Move osfinger left' }))
+    // From the keyboard: the grip, then an arrow key.
+    within(menu).getByRole('button', { name: 'Move osfinger' }).focus()
+    await user.keyboard('{ArrowUp}')
     await waitFor(() =>
       expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
         'Minion', 'Connection', 'OS / Salt', 'Site', 'osfinger', 'App version',
@@ -252,6 +254,41 @@ describe('FleetPage', () => {
     await user.click(within(menu).getByRole('button', { name: 'Reset to team default' }))
     expect(await screen.findByRole('columnheader', { name: /Site/ })).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: /osfinger/ })).toBeNull()
+  })
+
+  it('reorders grain columns by dragging', async () => {
+    const user = userEvent.setup()
+    const { menu, box } = await openColumns(user)
+    await user.type(box, 'osfinger{Enter}')
+    await screen.findByRole('columnheader', { name: /osfinger/ })
+    const list = within(menu).getByRole('list', { name: 'Grain and package columns, in order' })
+    const items = () => within(list).getAllByRole('listitem')
+    // No layout in jsdom: each row 30px tall, in the order they're shown.
+    const layout = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = items().indexOf(this as HTMLLIElement)
+      return { top: i * 30, height: 30, bottom: i * 30 + 30, left: 0, right: 300, width: 300, x: 0, y: i * 30, toJSON() {} }
+    })
+    onTestFinished(() => layout.mockRestore())
+    const names = () =>
+      items().map((li) => within(li).getByRole('button', { name: /^Remove / }).getAttribute('aria-label')!.slice(7))
+    expect(names()).toEqual(['Site', 'App version', 'osfinger'])
+
+    // osfinger, from the bottom to the top: the list follows the pointer, the table the drop.
+    fireEvent.pointerDown(within(items()[2]!).getByText('osfinger'), { button: 0 })
+    fireEvent.pointerMove(window, { clientY: 40 })
+    expect(names()).toEqual(['Site', 'osfinger', 'App version'])
+    fireEvent.pointerMove(window, { clientY: 5 })
+    expect(names()).toEqual(['osfinger', 'Site', 'App version'])
+    fireEvent.pointerUp(window)
+    await waitFor(() =>
+      expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+        'Minion', 'Connection', 'OS / Salt', 'osfinger', 'Site', 'App version',
+      ]),
+    )
+    // The remove button doesn't start a drag.
+    fireEvent.pointerDown(within(menu).getByRole('button', { name: 'Remove Site' }), { button: 0 })
+    fireEvent.pointerMove(window, { clientY: 100 })
+    expect(names()).toEqual(['osfinger', 'Site', 'App version'])
   })
 
   it('offers grains, packages and checks in a list of its own, narrowed as you type', async () => {
