@@ -145,6 +145,17 @@ describe('FleetPage', () => {
     expect(rows()).toEqual(['dock-0110.0.0.1', 'rover-0110.0.0.11', 'rover-0210.0.0.1'])
   })
 
+  it('shows a refresh press as busy even when the refetch is instant', async () => {
+    const user = userEvent.setup()
+    mockApi({ '/api/fleet': FLEET, '/api/status': systemStatus() })
+    renderApp('/')
+    await screen.findByText('rover-01')
+    const refresh = screen.getByRole('button', { name: 'Refresh' })
+    await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))
+    await user.click(refresh)
+    expect(refresh).toHaveAttribute('aria-busy', 'true')
+  })
+
   it('marks offline and cache-sourced rows as cached', async () => {
     mockApi({ '/api/fleet': FLEET, '/api/status': systemStatus() })
     renderApp('/')

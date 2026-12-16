@@ -89,6 +89,18 @@ describe('JobsPage', () => {
     expect(screen.getAllByRole('link', { name: /^(saltutil|grains|state)\./ }).map((l) => l.textContent)).toEqual(funs)
   })
 
+  it("names a re-sync run by its minion, not its master-side aqua.sync runner", async () => {
+    const runner = job('r1', { kind: 'runner', fun: 'aqua.sync', target: null, user: 'Reactor', expected: 0, returned: 1 })
+    const step = job('r1-0', { fun: 'grains.items', target: 'encore', user: 'salt' })
+    mockApi({
+      '/api/jobs': { jobs: [{ ...runner, sync: { id: 'r1', reason: 'change', steps: [runner, step], changed: null } }], next_before: null },
+      '/api/status': systemStatus(),
+    })
+    renderApp('/jobs?kind=runner')
+    const row = (await screen.findByRole('button', { name: 'Re-sync encore · change · 2 jobs' })).closest('tr')!
+    expect(within(row).getByText('salt')).toBeInTheDocument()
+  })
+
   it('lists jobs with target, user, and outcome', async () => {
     mockApi({
       '/api/jobs': {

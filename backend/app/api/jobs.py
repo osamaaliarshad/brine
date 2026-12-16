@@ -232,7 +232,7 @@ async def list_jobs(
                 apply = next((r[0].jid for r in mine if r[0].fun == "state.apply"), None)
                 job.sync = SyncRun(
                     id=run,
-                    reason=row[0].sync_reason,
+                    reason=next((r[0].sync_reason for r in mine if r[0].sync_reason), None),
                     steps=[_summary(r, late.get(r[0].jid, NO_CATCH_UPS)) for r in mine],
                     changed=changed.get(apply) if apply else None,
                 )
