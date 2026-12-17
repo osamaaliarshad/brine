@@ -221,11 +221,6 @@ export function FleetPage() {
                 />
               }
               onChange={update}
-              onRefresh={() => {
-                void fleetQuery.refetch()
-                void statusQuery.refetch()
-              }}
-              refreshing={fleetQuery.isFetching}
             />
 
             {fleetQuery.isError ? (
