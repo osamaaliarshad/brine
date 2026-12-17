@@ -594,3 +594,34 @@ class SystemStatus(BaseModel):
     presence_method_configured: str
     presence: PresenceInfo
     stale_after_minutes: int
+
+
+class PackageWatchIn(BaseModel):
+    package: str = Field(min_length=1, max_length=255)
+    target: str = Field(min_length=1, max_length=255)
+    target_type: Literal["nodegroup", "glob"] = "nodegroup"
+    note: str | None = Field(None, max_length=1000)
+
+
+class PackagePresent(BaseModel):
+    minion_id: str
+    version: str
+
+
+class PackageWatchView(BaseModel):
+    id: int
+    package: str
+    target: str
+    target_type: Literal["nodegroup", "glob"]
+    note: str | None
+    created_at: datetime
+    created_by: str
+    # done: no minion in scope has it, and each has had a full package read since created_at.
+    # present: some still have it. waiting: none has it as far as brine knows, but some haven't
+    # had a full read since. no_minions: nothing matches the target. error: brine couldn't
+    # resolve the target (salt-api down).
+    state: Literal["done", "present", "waiting", "no_minions", "error"]
+    present: list[PackagePresent] = []
+    unseen: list[str] = []  # no full package read since the watch began
+    clean: list[str] = []
+    error: str | None = None

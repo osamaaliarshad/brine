@@ -23,6 +23,7 @@ from app.api import (
     orchestrations,
     statefiles,
     system,
+    watches,
 )
 from app.auth.csrf import require_csrf_header
 from app.auth.users import current_user
@@ -38,6 +39,7 @@ protected.include_router(issues.router, tags=["issues"])
 protected.include_router(jobs.router, tags=["jobs"])
 protected.include_router(keys.router, tags=["keys"])
 protected.include_router(live.router, tags=["live"])
+protected.include_router(watches.router, tags=["inventory"])
 protected.include_router(nodegroups.router, tags=["nodegroups"])
 protected.include_router(orchestrations.router, tags=["orchestrations"])
 protected.include_router(statefiles.router, tags=["states"])
