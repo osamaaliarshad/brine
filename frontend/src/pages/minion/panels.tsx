@@ -311,7 +311,7 @@ export function TimelinePanel({ minion, now }: { minion: MinionDetail; now: numb
   return (
     <ol className="px-4 py-2 sm:px-6">
       {points.map((point, i) => {
-        // Newest first: this state lasted until the next-newer change (or now).
+        // Newest first: this state held until the next-newer change (or now).
         const until = i === 0 ? now : Date.parse(points[i - 1]!.at)
         const lasted = until - Date.parse(point.at)
         return (
@@ -321,7 +321,7 @@ export function TimelinePanel({ minion, now }: { minion: MinionDetail; now: numb
             <div>
               <div className="font-medium">{point.connected ? 'Came online' : 'Went offline'}</div>
               <div className="text-sm text-muted" title={formatAbsolute(point.at)}>
-                {formatRelative(point.at, now)} · {i === 0 ? 'for' : 'lasted'} {formatDuration(lasted)}
+                {formatRelative(point.at, now)} · {point.connected ? 'online' : 'offline'} for {formatDuration(lasted)}
                 {i === 0 && ' so far'}
               </div>
             </div>

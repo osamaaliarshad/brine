@@ -753,9 +753,9 @@ describe('FleetPage', () => {
     mockApi(responses('operator'))
     renderApp('/?tab=nodegroups')
     await screen.findByText('rovers')
-    // The page header's, and the nodegroup's; not "Not in any nodegroup", which isn't one.
+    // The nodegroup's only; not "Not in any nodegroup", which isn't one.
     const links = await screen.findAllByRole('link', { name: 'Run command' })
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/run', '/run?target=rovers&type=nodegroup'])
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/run?target=rovers&type=nodegroup'])
     cleanup()
 
     mockApi(responses('viewer'))

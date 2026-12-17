@@ -736,9 +736,9 @@ describe('MinionPage', () => {
     renderApp('/minions/rover-01?tab=timeline')
     const items = await screen.findAllByRole('listitem')
     expect(within(items[0]!).getByText('Came online')).toBeInTheDocument()
-    expect(items[0]).toHaveTextContent('1h ago · for 1h so far')
+    expect(items[0]).toHaveTextContent('1h ago · online for 1h so far')
     expect(items[1]).toHaveTextContent('Went offline')
-    expect(items[1]).toHaveTextContent('lasted 30m')
+    expect(items[1]).toHaveTextContent('offline for 30m')
   })
 
   it('fetches live views on demand and handles no answer', async () => {
