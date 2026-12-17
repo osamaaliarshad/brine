@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.0] - 2026-12-17
+
+- **Retirement watches (Fleet › Retirements).** Watch a package you're removing, with a Salt
+  state that purges it, say, on a nodegroup or a glob of minions. brine shows which minions still
+  have it and at what version, and which haven't had their packages read since the watch began.
+  Once none has it and each has had a full read since, the watch is done: its card turns green
+  and an issue says the state that removes it can go. Operators add and delete watches (also
+  `/api/inventory/watches`); both go in the audit log. Worked out from the package inventory
+  brine already keeps; a nodegroup's members come from the master's cache.
+
 ## [0.9.2] - 2026-12-17
 
 - **Minion › Timeline says what each stretch was:** "offline for 16h 58m", "online for 4h 55m",
