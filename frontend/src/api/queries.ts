@@ -41,6 +41,8 @@ import type {
   MinionInventory,
   Nodegroups,
   Orchestrations,
+  PackageWatch,
+  PackageWatchIn,
   Reactor,
   Settings,
   StateFile,
@@ -60,6 +62,7 @@ export const queryKeys = {
   jobs: ['jobs'] as const,
   keys: ['keys'] as const,
   issues: ['issues'] as const,
+  watches: ['watches'] as const,
   // Packages and checks across the fleet; one minion's are under ['minion', id].
   inventory: ['inventory'] as const,
   // The fleet against one minion: apart from ['inventory'], so fleet updates don't redo it.
@@ -520,5 +523,23 @@ export function useAuditLog(action: string | null) {
       return fetchJson<AuditPage>(`/api/audit?${params}`)
     },
     getNextPageParam: (last) => last.next_before,
+  })
+}
+
+export function useWatches() {
+  return useQuery({ queryKey: queryKeys.watches, queryFn: () => fetchJson<PackageWatch[]>('/api/inventory/watches') })
+}
+
+/** Add (a body) or delete (an id) a retirement watch; the watches and issues refetch. */
+export function useEditWatch() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (change: PackageWatchIn | number) =>
+      typeof change === 'number'
+        ? fetchJson<void>(`/api/inventory/watches/${change}`, { method: 'DELETE' })
+        : postJson<void>('/api/inventory/watches', change),
+    onSuccess: () => {
+      for (const queryKey of [queryKeys.watches, queryKeys.issues]) void client.invalidateQueries({ queryKey })
+    },
   })
 }

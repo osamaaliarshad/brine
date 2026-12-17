@@ -584,3 +584,28 @@ export type AuditEntry = {
 }
 
 export type AuditPage = { entries: AuditEntry[]; next_before: number | null }
+
+/** A package being retired from some minions, watched until none of them has it. */
+export interface PackageWatch {
+  id: number
+  package: string
+  target: string
+  target_type: 'nodegroup' | 'glob'
+  note: string | null
+  created_at: string
+  created_by: string
+  /** done: none has it, and each has had a full package read since the watch began. */
+  state: 'done' | 'present' | 'waiting' | 'no_minions' | 'error'
+  present: { minion_id: string; version: string }[]
+  /** No full package read since the watch began. */
+  unseen: string[]
+  clean: string[]
+  error: string | null
+}
+
+export interface PackageWatchIn {
+  package: string
+  target: string
+  target_type: 'nodegroup' | 'glob'
+  note: string | null
+}

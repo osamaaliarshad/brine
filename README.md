@@ -40,6 +40,8 @@ the fleet, and a safe way to act on it:
 - **What's installed where.** Packages from each minion's own package manager, plus your own
   checks for anything else (one-line commands in `inventory.checks`), kept over time. Each change
   shows the job it was found after, when brine can tell. Compare any minion with a golden one.
+- **Retirement watches** tell you when a package you're removing is gone from every minion,
+  so the state that removes it can go.
 - **Everything [SaltGUI](https://github.com/erwindon/SaltGUI) does,** and your
   `saltgui_templates` keep working ([coming from SaltGUI](docs/saltgui-parity.md)).
 - **Least privilege.** brine needs a read-only Salt account, plus a few functions for keys,
@@ -168,6 +170,12 @@ reads when brine can't tell.
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/nodegroups-dark.png">
   <img alt="Nodegroups: docks, rovers and site-a with member minions and online counts" src="docs/assets/screenshots/nodegroups-light.png">
 </picture>
+
+**Retirements** watches a package you're removing (with a Salt state that purges it, say) on a
+nodegroup or a glob of minions: which still have it, at what version, and which haven't had their
+packages read since you started watching. Once none has it and each has been read since, it's
+marked done, and an issue says the state that removes it can go. Operators add and delete
+watches; both are in the audit log.
 
 ### Minion
 

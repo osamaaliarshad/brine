@@ -741,6 +741,39 @@ describe('FleetPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('salt-api: down')
   })
 
+  it('shows retirement watches, done ones plainly, and adds one', async () => {
+    const user = userEvent.setup()
+    const base = { target_type: 'nodegroup' as const, created_at: ago(3600), created_by: 'o@example.com', error: null }
+    const watches = [
+      { ...base, id: 1, package: 'foxglove-agent', target: 'vehicles', note: 'remove salt vehicle.foxglove_agent',
+        state: 'present' as const, present: [{ minion_id: 'rover-01', version: '1.6.0' }], unseen: ['dock-01'], clean: [] },
+      { ...base, id: 2, package: 'old-tool', target: 'vehicles', note: null,
+        state: 'done' as const, present: [], unseen: [], clean: ['rover-01', 'rover-02'] },
+    ]
+    const posted: unknown[] = []
+    mockApi({
+      '/api/fleet': FLEET,
+      '/api/status': systemStatus(),
+      '/api/auth/me': { email: 'o@example.com', name: 'O', picture: null, role: 'operator', provider: 'oidc' },
+      '/api/inventory/watches': (_url: URL, init?: RequestInit) => {
+        if (init?.method === 'POST') posted.push(JSON.parse(String(init.body)))
+        return init?.method === 'POST' ? watches[0] : watches
+      },
+    })
+    renderApp('/?tab=retirements')
+    expect(await screen.findByText('Still on 1 minion')).toBeInTheDocument()
+    expect(screen.getByText('1.6.0')).toBeInTheDocument()
+    expect(screen.getByText(/Gone from all 2 minions: the state that removes it can go/)).toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: 'Package' }), 'foxglove-agent')
+    await user.type(screen.getByRole('textbox', { name: 'Target' }), 'vehicles')
+    await user.type(screen.getByRole('textbox', { name: 'Note' }), 'remove it')
+    await user.click(screen.getByRole('button', { name: 'Watch' }))
+    await waitFor(() =>
+      expect(posted).toEqual([{ package: 'foxglove-agent', target: 'vehicles', target_type: 'nodegroup', note: 'remove it' }]),
+    )
+  })
+
   it('offers Run command on each nodegroup to those who may run', async () => {
     const me = (role: string) => ({ email: 'o@example.com', name: 'O', picture: null, role, provider: 'oidc' })
     const responses = (role: string) => ({

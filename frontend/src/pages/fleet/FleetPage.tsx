@@ -32,6 +32,7 @@ import {
 import { baseColumns, grainColumn } from '@/pages/fleet/columns'
 import { FleetTable } from '@/pages/fleet/FleetTable'
 import { CONTROL, FleetToolbar } from '@/pages/fleet/FleetToolbar'
+import { RetirementsView } from '@/pages/fleet/RetirementsView'
 import {
   filterMinions,
   type FleetView,
@@ -96,6 +97,7 @@ const FLEET_TABS = [
   { key: 'minions', label: 'Minions' },
   { key: 'grains', label: 'Grains & packages' },
   { key: 'nodegroups', label: 'Nodegroups' },
+  { key: 'retirements', label: 'Retirements' },
 ] as const
 
 export function FleetPage() {
@@ -191,6 +193,9 @@ export function FleetPage() {
           />
         )}
         {tab === 'nodegroups' && <NodegroupsView statusOf={statusOf} canRun={canRun} />}
+        {tab === 'retirements' && (
+          <RetirementsView now={now} statusOf={statusOf} canEdit={!!role && role !== 'viewer'} />
+        )}
         {tab === 'minions' && (
           <>
             <FleetToolbar

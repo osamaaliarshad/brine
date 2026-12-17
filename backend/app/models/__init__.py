@@ -11,6 +11,7 @@ What brine remembers about the fleet, independently of the master's own (short-l
 * ``Job`` / ``JobReturn``: jobs and per-minion results, kept after the master forgets them.
 * ``AuditEntry``: who did what.
 * ``IssueRead``: the issues each person marked as read.
+* ``PackageWatch``: packages being retired, watched until no minion in scope has them.
 * ``SystemState``: small key/value facts, such as when presence was last observed.
 """
 
@@ -235,6 +236,21 @@ class IssueRead(Base):
     key: Mapped[str] = mapped_column(String(512), primary_key=True)  # e.g. "offline:rover-03"
     fingerprint: Mapped[str] = mapped_column(String(64))  # the issue's, as they read it
     read_at: Mapped[datetime]
+
+
+class PackageWatch(Base):
+    """A package being retired from some minions: watched until none of them has it, so the
+    state that removes it can go (the rules are in app/api/watches.py)."""
+
+    __tablename__ = "package_watches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    package: Mapped[str] = mapped_column(String(255))
+    target: Mapped[str] = mapped_column(String(255))
+    target_type: Mapped[str] = mapped_column(String(16))  # "nodegroup" or "glob"
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime]
+    created_by: Mapped[str] = mapped_column(String(255))
 
 
 class SystemState(Base):

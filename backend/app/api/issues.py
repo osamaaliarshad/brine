@@ -23,6 +23,7 @@ from app.api.fleet import grain_value, presence_blind, presence_info
 from app.api.inventory import refused_sources
 from app.api.jobs import NO_CATCH_UPS, catch_ups, latest_state_runs
 from app.api.schemas import Issue, MarkRead, MarkReadResult, MarkUnread
+from app.api.watches import all_watches
 from app.auth.users import CurrentUser
 from app.models import IssueRead, Job, JobReturn, Minion, PresenceChange
 from app.states import STATE_FUNCTIONS
@@ -391,6 +392,24 @@ async def current_issues(runtime: RuntimeDep, session: SessionDep) -> list[Issue
                     "They may have been offline when it ran.",
                     since=job.started_at,
                     jid=job.jid,
+                )
+            )
+
+    # --- retirement watches -------------------------------------------------------------------
+    # The page is the alert: a package gone from every minion it was watched on means the state
+    # removing it can be deleted. One per watch; read stays read.
+    for watch in await all_watches(runtime, session):
+        if watch.state == "done":
+            found.append(
+                _issue(
+                    f"watch-done:{watch.id}",
+                    "warning",
+                    f"{watch.package} is gone from {watch.target}",
+                    watch.note
+                    or f"None of its {_plural(len(watch.clean), 'minion')} has it: "
+                    "the state that removes it can go.",
+                    since=watch.created_at,
+                    changes_with=(watch.id,),
                 )
             )
 
