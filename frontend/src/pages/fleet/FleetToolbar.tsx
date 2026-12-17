@@ -1,5 +1,5 @@
-import { RefreshCw, Search } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { Search } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Fleet, MinionStatus } from '@/api/types'
 import { StatusDot } from '@/components/ui'
 import { cn } from '@/lib/cn'
@@ -59,15 +59,11 @@ export function FleetToolbar({
   fleet,
   columnsMenu,
   onChange,
-  onRefresh,
-  refreshing,
 }: {
   view: FleetView
   fleet: Fleet | undefined
   columnsMenu: ReactNode
   onChange: (patch: Partial<FleetView>) => void
-  onRefresh: () => void
-  refreshing: boolean
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4">
@@ -86,39 +82,6 @@ export function FleetToolbar({
       </label>
 
       {columnsMenu}
-
-      <RefreshButton onRefresh={onRefresh} refreshing={refreshing} />
     </div>
-  )
-}
-
-/** A refetch is often over in a few ms: a press always spins for at least one turn and shows
- * pressed, so it's plain the press registered. Reduced motion keeps the colour, not the spin. */
-function RefreshButton({ onRefresh, refreshing }: { onRefresh: () => void; refreshing: boolean }) {
-  const [pressed, setPressed] = useState(false)
-  useEffect(() => {
-    if (!pressed) return
-    const t = setTimeout(() => setPressed(false), 1000)
-    return () => clearTimeout(t)
-  }, [pressed])
-  const busy = pressed || refreshing
-  return (
-    <button
-      type="button"
-      className={cn(
-        CONTROL,
-        'px-2.5 transition-[color,background-color,border-color,scale] motion-safe:active:scale-90',
-        busy && 'border-accent bg-accent/10 text-accent hover:bg-accent/15',
-      )}
-      onClick={() => {
-        setPressed(true)
-        onRefresh()
-      }}
-      aria-label="Refresh"
-      aria-busy={busy}
-      title="Refresh"
-    >
-      <RefreshCw className={cn('size-4', busy && 'motion-safe:animate-spin')} aria-hidden />
-    </button>
   )
 }
