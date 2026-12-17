@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.1] - 2026-12-17
+
+- **Fleet: no Refresh button beside Columns.** It only reloaded what brine already had, which
+  the live stream keeps current anyway, and it looked like it asked the minions. To ask Salt,
+  use **Check now** (presence), or a minion's Refresh grains and Read now.
+
 ## [0.10.0] - 2026-12-17
 
 - **Retirement watches (Fleet › Retirements).** Watch a package you're removing, with a Salt
