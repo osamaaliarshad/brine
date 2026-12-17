@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2] - 2026-12-17
+
+- **Minion › Timeline says what each stretch was:** "offline for 16h 58m", "online for 4h 55m",
+  instead of "lasted", which read as how long the minion was online whichever the row.
+- **Fleet: no Run command button in the page header.** Run is in the sidebar, and each
+  nodegroup still has its own.
+
 ## [0.9.1] - 2026-12-16
 
 - **Jobs: a re-sync row now includes the master's own `aqua.sync` runner job,** instead of
