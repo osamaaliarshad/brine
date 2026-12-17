@@ -1,6 +1,6 @@
-import { CircleAlert, RefreshCw, TerminalSquare, Unplug } from 'lucide-react'
+import { CircleAlert, RefreshCw, Unplug } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import {
   attentionCount,
   useCapabilities,
@@ -160,12 +160,6 @@ export function FleetPage() {
                   {formatRelative(grainsAt, now)}
                 </span>
               </span>
-              {canRun && (
-                <Link to="/run" className={CONTROL}>
-                  <TerminalSquare className="size-4 text-muted" aria-hidden />
-                  Run command
-                </Link>
-              )}
             </div>
           )
         }
