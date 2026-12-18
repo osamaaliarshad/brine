@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatchcase
 from typing import Any, Literal
@@ -30,6 +31,7 @@ from app.api.schemas import (
     CommandResult,
     CommandTemplate,
 )
+from app.api.statefiles import walk_files
 from app.audit import record
 from app.auth.users import CurrentUser, User
 from app.commands import (
@@ -153,6 +155,7 @@ async def templates(runtime: RuntimeDep, user: CurrentUser) -> list[CommandTempl
     for name, template in runtime.settings.templates.items():
         found[name] = (template, "brine")
 
+    states = await _state_names(runtime, found.values())
     patterns = allowed_patterns(user.role, runtime.settings.commands)
     return [
         CommandTemplate(
@@ -165,9 +168,47 @@ async def templates(runtime: RuntimeDep, user: CurrentUser) -> list[CommandTempl
             source=source,
             # One with no command only fills in the target: usable by anyone who runs things.
             allowed=_may_run(spec.command, patterns) if spec.command.strip() else bool(patterns),
+            fields={
+                field: field_spec.choices or states.get(field_spec.states or "", [])
+                for field, field_spec in spec.fields.items()
+            },
         )
         for name, (spec, source) in sorted(found.items())
     ]
+
+
+async def _state_names(
+    runtime: Runtime, found: Iterable[tuple[TemplateConfig, str]]
+) -> dict[str, list[str]]:
+    """directory -> the state names in it, for template fields that offer states. Read from the
+    master each time, so the list follows the repo."""
+    wanted = {f.states for spec, _ in found for f in spec.fields.values() if f.states}
+    if not wanted:
+        return {}
+    # shortcut: base saltenv only; a field could name one if a team uses other environments.
+    try:
+        roots = await runtime.client.wheel("file_roots.list_env", saltenv="base")
+    except SaltApiError as exc:
+        log.info("can't list state files for template fields: %s", exc)
+        return {}
+    paths = {path for tree in (roots or {}).values() for path in walk_files(tree)}
+    return {directory: state_names(paths, directory) for directory in wanted}
+
+
+def state_names(paths: Iterable[str], directory: str) -> list[str]:
+    """The states under `directory`, named relative to it: a/b.sls and a/b/init.sls are `b`,
+    a/b/c.sls is `b.c`. The directory's own init.sls isn't one of them."""
+    prefix = directory.strip("/") + "/"
+    names: set[str] = set()
+    for path in paths:
+        if not path.startswith(prefix) or not path.endswith(".sls"):
+            continue
+        parts = path[len(prefix) : -len(".sls")].split("/")
+        if parts[-1] == "init":
+            parts.pop()
+        if parts and all(parts):
+            names.add(".".join(parts))
+    return sorted(names)
 
 
 @router.post("/preview", response_model=CommandPreview)

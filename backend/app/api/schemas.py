@@ -568,6 +568,9 @@ class CommandTemplate(BaseModel):
     categories: list[str]
     source: Literal["brine", "master"]  # brine's config, or saltgui_templates on the master
     allowed: bool  # whether the signed-in person may use it (run its command)
+    # field -> the values its dropdown offers. A field not here (or with an empty list, e.g. the
+    # state files couldn't be read) is free text.
+    fields: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class CommandResult(BaseModel):

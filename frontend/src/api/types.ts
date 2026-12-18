@@ -285,6 +285,8 @@ export type CommandTemplate = {
   source: 'brine' | 'master'
   /** Whether you may use it (run its command). */
   allowed: boolean
+  /** Field -> what its dropdown offers. Fields not here, or with nothing to offer, are free text. */
+  fields: Record<string, string[]>
 }
 
 export type OrchestrationStep = {

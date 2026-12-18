@@ -33,7 +33,10 @@ function api(extra: Record<string, unknown> = {}) {
     '/api/capabilities': CAPS,
     '/api/commands/preview': record(PREVIEW),
     '/api/commands/run': record({ client: 'local', jid: '20261020120000000001', minions: PREVIEW.minions, result: null, success: null }),
-    ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, k.startsWith('/api/commands/') ? record(v) : v])),
+    // POSTs are recorded; the templates list is a GET.
+    ...Object.fromEntries(
+      Object.entries(extra).map(([k, v]) => [k, k.startsWith('/api/commands/') && k !== '/api/commands/templates' ? record(v) : v]),
+    ),
   })
   return sent
 }
@@ -93,6 +96,35 @@ describe('RunPage', () => {
       target: 'rover-01',
       target_type: 'list',
     })
+  })
+
+  it("offers a template field's choices in a dropdown", async () => {
+    const user = userEvent.setup()
+    const sent = api({
+      '/api/commands/templates': [
+        {
+          name: 'dry-run',
+          description: 'Apply a vehicle state (dry run)',
+          target: 'rover-01',
+          target_type: 'list',
+          command: 'state.apply vehicle.{{ state }} test=True',
+          categories: [],
+          source: 'brine',
+          allowed: true,
+          fields: { state: ['boot_target', 'kernel'] },
+        },
+      ],
+    })
+    renderApp('/run')
+    await user.click(await screen.findByRole('button', { name: /Apply a vehicle state/ }))
+    const state = screen.getByRole('button', { name: 'state' })
+    expect(state).toHaveTextContent('Pick one')
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled()
+    await user.click(state)
+    await user.click(screen.getByRole('option', { name: 'kernel' }))
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByRole('button', { name: /Run on/ })).toBeInTheDocument()
+    expect(sent.at(-1)!.body).toEqual({ command: 'state.apply vehicle.kernel test=True', target: 'rover-01', target_type: 'list' })
   })
 
   it('forgets the preview as soon as you edit', async () => {
