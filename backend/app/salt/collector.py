@@ -303,6 +303,30 @@ class Collector:
             await self._backfill_job(jid, info)
         if missing:
             log.info("backfilled %d job(s) from the master's job cache", len(missing))
+        await self._catch_up_returns(sorted(listed, reverse=True)[:limit])
+
+    async def _catch_up_returns(self, jids: list[str]) -> None:
+        """Returns that came while the event stream was down, for jobs brine already knew (a
+        command, a catch-up run) and for its own package and check reads: the stream never
+        sends them again, so they're taken from the master's job cache, as if they'd come live.
+        A minion that hasn't answered is looked up again on each reconnect, within `jids`."""
+        waiting = await self.ingest.unanswered(jids)
+        caught = 0
+        for jid, mids in waiting.items():
+            detail = await self.client.runner("jobs.list_job", jid=jid)
+            info = detail if isinstance(detail, dict) else {}
+            # The job cache doesn't keep per-minion return times; use the start time.
+            at = parse_job_start_time(info.get("StartTime")) or self.clock()
+            fun = str(info.get("Function", ""))
+            for mid, result in (info.get("Result") or {}).items():
+                if mid not in mids:
+                    continue
+                d = result if isinstance(result, dict) else {"return": result}
+                d = {**d, "metadata": info.get("Metadata"), "user": info.get("User")}
+                self._publish(await self._job_returned(jid, mid, fun, d, at))
+                caught += 1
+        if caught:
+            log.info("caught up %d return(s) missed while the event stream was down", caught)
 
     async def _backfill_job(self, jid: str, info: dict[str, Any]) -> None:
         await self.import_job(jid, user=_job_user(info))
@@ -393,21 +417,7 @@ class Collector:
             pass  # wheel/runner calls echoed as salt/job events: master-side, not minion jobs
         elif m := _JOB_RET.match(tag):
             mid, fun = str(d.get("id") or m["mid"]), str(d.get("fun", ""))
-            # Someone's command run through brine: theirs, not brine's housekeeping.
-            user = actor_of(d.get("metadata")) or d.get("user")
-            changes = await self.ingest.job_return(
-                jid=m["jid"],
-                kind="local",
-                minion_id=mid,
-                fun=fun,
-                at=at,
-                data=d.get("return"),
-                success=d.get("success"),
-                retcode=d.get("retcode"),
-                user=user,
-                metadata=d.get("metadata"),
-            )
-            changes.merge(await self._inventory_return(mid, m["jid"], fun, user, d, at))
+            changes = await self._job_returned(m["jid"], mid, fun, d, at)
         elif m := _JOB_NEW.match(tag):
             changes = await self.ingest.job_new(
                 jid=m["jid"],
@@ -462,6 +472,28 @@ class Collector:
             await self._read_addresses()  # it may have come back from somewhere else
 
         self._publish(changes)
+
+    async def _job_returned(
+        self, jid: str, mid: str, fun: str, d: dict[str, Any], at: datetime
+    ) -> Changes:
+        """A minion's return (`d` as a salt/job/<jid>/ret event carries it): the job's result,
+        and packages and checks if it read them."""
+        # Someone's command run through brine: theirs, not brine's housekeeping.
+        user = actor_of(d.get("metadata")) or d.get("user")
+        changes = await self.ingest.job_return(
+            jid=jid,
+            kind="local",
+            minion_id=mid,
+            fun=fun,
+            at=at,
+            data=d.get("return"),
+            success=d.get("success"),
+            retcode=d.get("retcode"),
+            user=user,
+            metadata=d.get("metadata"),
+        )
+        changes.merge(await self._inventory_return(mid, jid, fun, user, d, at))
+        return changes
 
     async def _inventory_return(
         self, mid: str, jid: str, fun: str, user: str | None, d: dict[str, Any], at: datetime
