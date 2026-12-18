@@ -733,7 +733,12 @@ async def test_returns_missed_while_the_stream_was_down_are_caught_up(
     api = FakeSaltApi([])
     entry = {"Arguments": [], "Target": "*", "Target-type": "glob", "User": "brine"}
     api.responses["jobs.list_jobs"] = {
-        cmd: {**entry, "Function": "test.echo", "StartTime": "2026, Oct 20 11:00:00.000000"},
+        cmd: {
+            **entry,
+            "Function": "test.echo",
+            "User": "alice",
+            "StartTime": "2026, Oct 20 11:00:00.000000",
+        },
         ask: {**entry, "Function": "pkg.list_pkgs", "StartTime": "2026, Oct 20 11:01:00.000000"},
     }
     jobs = {
@@ -771,3 +776,35 @@ async def test_returns_missed_while_the_stream_was_down_are_caught_up(
     assert returns == {(cmd, "rover-01"): "live", (cmd, "rover-02"): "missed"}
     assert read is not None and read.asked_jid is None and read.read_at is not None
     assert items == {"bash": "5.2"}
+
+
+async def test_brines_own_grains_asks_are_caught_up_on_reconnect(
+    make_collector: Any, ingest: Ingest, sessions: Sessions
+) -> None:
+    """Its last grains ask answered while the stream was down: the answer comes from the job
+    cache, without asking the fleet again."""
+    ask = "20261020120000000000"
+    api = FakeSaltApi([])
+    api.responses["jobs.list_jobs"] = {
+        ask: {
+            "Function": "grains.items",
+            "Arguments": [],
+            "Target": "*",
+            "Target-type": "glob",
+            "User": "brine",
+            "StartTime": "2026, Oct 20 12:00:00.000000",
+        }
+    }
+    api.responses["jobs.list_job"] = {
+        "Function": "grains.items",
+        "User": "brine",
+        "StartTime": "2026, Oct 20 12:00:00.000000",
+        "Result": {"rover-01": {"return": {"os": "Debian"}, "retcode": 0, "success": True}},
+    }
+    await make_collector(api).backfill_jobs()
+    async with sessions() as s:
+        rover = await s.get(Minion, "rover-01")
+        assert await s.get(Job, ask) is None  # still not recorded as a job
+    assert rover is not None and rover.grains == {"os": "Debian"}
+    assert rover.grains_source == "minion"
+    assert api.count("grains.items") == 0
