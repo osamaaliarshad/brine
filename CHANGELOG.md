@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0] - 2026-12-18
+
+- **Template fields can be dropdowns.** A template's `fields:` gives a `{{ name }}` field either
+  `states: <directory>`, the states in that directory of the master's file roots (read each
+  time, so the list follows the repo), or `choices: [...]`, a fixed list. If the master's files
+  can't be read, the field is free text again. See `config.example.yaml`.
+
 ## [0.10.4] - 2026-12-18
 
 - **The "caught up N return(s)" log line counts only real misses.** On each reconnect brine
