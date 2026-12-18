@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.3] - 2026-12-18
+
+- **Grains answered while salt-api's event stream was down are no longer lost.** brine asks
+  the fleet for grains once per refresh, and a reconnect doesn't ask again (so a proxy closing
+  the stream often doesn't flood the fleet); answers that came during the outage waited for
+  the next refresh. On reconnect, brine now takes the answers to its newest grains asks from
+  the master's job cache, as 0.10.2 does for commands and package reads. Older answers never
+  replace newer grains.
+
 ## [0.10.2] - 2026-12-17
 
 - **No more lost results after salt-api's event stream drops.** A return that came while the
