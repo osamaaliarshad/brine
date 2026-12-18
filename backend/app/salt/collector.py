@@ -338,8 +338,12 @@ class Collector:
             # The job cache doesn't keep per-minion return times; use the start time.
             at = parse_job_start_time(info.get("StartTime")) or self.clock()
             fun = str(info.get("Function", ""))
-            for mid, result in (info.get("Result") or {}).items():
-                if mid not in mids and "*" not in mids:
+            results = info.get("Result") or {}
+            # A grains replay ("*") skips minions whose grains are as new already: not missed.
+            fresh = await self.ingest.grains_times(results) if "*" in mids else {}
+            for mid, result in results.items():
+                replay = "*" in mids and not (mid in fresh and fresh[mid] >= at)
+                if mid not in mids and not replay:
                     continue
                 d = result if isinstance(result, dict) else {"return": result}
                 d = {**d, "metadata": info.get("Metadata"), "user": info.get("User")}

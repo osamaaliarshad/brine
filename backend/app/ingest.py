@@ -874,6 +874,16 @@ class Ingest:
                 waiting.setdefault(str(jid), set()).add(mid)
         return {jid: mids for jid, mids in waiting.items() if mids}
 
+    async def grains_times(self, mids: Iterable[str]) -> dict[str, datetime]:
+        """When each of these minions' live grains were collected, for those that have some."""
+        async with self._sessions() as s:
+            rows = await s.execute(
+                select(Minion.id, Minion.grains_at).where(
+                    Minion.id.in_(list(mids)), Minion.grains_at.is_not(None)
+                )
+            )
+            return {mid: at for mid, at in rows if at is not None}
+
     async def known_jids(self, jids: Iterable[str]) -> set[str]:
         wanted = list(jids)
         async with self._sessions() as s:
