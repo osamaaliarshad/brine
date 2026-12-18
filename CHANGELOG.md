@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.2] - 2026-12-17
+
+- **No more lost results after salt-api's event stream drops.** A return that came while the
+  stream was down was lost for good when brine already knew the job: a command's result, a
+  catch-up run's answer, or brine's own package and check reads (those were asked again only
+  10 minutes later). On reconnect, brine now takes them from the master's job cache, as if
+  they'd come live. This was also why the Salt 3006 demo tests failed now and then in CI.
+
 ## [0.10.1] - 2026-12-17
 
 - **Fleet: no Refresh button beside Columns.** It only reloaded what brine already had, which
