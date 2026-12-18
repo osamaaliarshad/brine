@@ -48,6 +48,14 @@ templates:                         # one-click commands on the Run page (SaltGUI
     target_type: list
     command: 'state.apply app.deploy pillar=''{"branch": "{{ branch }}"}'''
     category: Deploy
+  dry-run:
+    description: Apply a vehicle state (dry run)
+    target: "{{ minion }}"
+    target_type: list
+    command: state.apply vehicle.{{ state }} test=True
+    fields:                        # a field can be a dropdown instead of free text:
+      state: {states: vehicle}     # the states under vehicle/ in the master's file roots,
+      # minion: {choices: [rover-01, rover-02]}   # or a fixed list
 
 fleet:
   columns:                         # grains or packages shown in the fleet table

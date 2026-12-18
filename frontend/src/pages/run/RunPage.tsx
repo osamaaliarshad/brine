@@ -171,6 +171,8 @@ export function RunPage() {
   const [history, setHistory] = useState(loadHistory)
   const [catchUp, setCatchUp] = useState(false)
   const [values, setValues] = useState<Record<string, string>>({})
+  // The picked template's dropdown fields; anything else filled in is free text.
+  const [choices, setChoices] = useState<Record<string, string[]>>({})
   const preview = useCommandPreview()
   const run = useRunCommand()
   const master = onMaster(command)
@@ -204,6 +206,7 @@ export function RunPage() {
     setCommand(item.command)
     setTarget(item.target)
     setTargetType(item.target_type)
+    setChoices({})
     changed()
   }
 
@@ -211,6 +214,7 @@ export function RunPage() {
   // has fields to fill in first.
   const pick = (template: CommandTemplate) => {
     fill({ command: template.command, target: template.target, target_type: template.target_type })
+    setChoices(template.fields)
     if (template.command.trim() && fieldNames(template.command, template.target).length === 0)
       preview.mutate({
         command: template.command,
@@ -307,7 +311,26 @@ export function RunPage() {
                   <fieldset className="mt-3 rounded-lg border px-3 pt-1 pb-3">
                     <legend className="px-1 text-xs text-muted">Fill in</legend>
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {fields.map((name, i) => (
+                      {fields.map((name, i) =>
+                        choices[name]?.length ? (
+                          <div key={name}>
+                            <span className="font-mono text-xs text-muted" aria-hidden>
+                              {name}
+                            </span>
+                            <Select
+                              label={name}
+                              value={values[name] ?? ''}
+                              options={choices[name].map((c) => ({ value: c, label: c }))}
+                              placeholder="Pick one"
+                              onChange={(value) => {
+                                setValues((v) => ({ ...v, [name]: value }))
+                                changed()
+                              }}
+                              className="mt-1"
+                              buttonClassName="h-10 w-full cursor-pointer rounded-lg border bg-bg px-3 text-left font-mono text-sm outline-none focus:border-accent"
+                            />
+                          </div>
+                        ) : (
                         <label key={name} className="block">
                           <span className="font-mono text-xs text-muted">{name}</span>
                           <input
@@ -322,7 +345,8 @@ export function RunPage() {
                             className="mt-1 h-10 w-full rounded-lg border bg-bg px-3 font-mono text-sm outline-none focus:border-accent"
                           />
                         </label>
-                      ))}
+                        ),
+                      )}
                     </div>
                   </fieldset>
                 )}

@@ -47,8 +47,8 @@ const ORCHESTRATIONS: Orchestrations = {
 }
 
 const TEMPLATES: CommandTemplate[] = [
-  { name: 'fib', description: 'First template', target: '*', target_type: 'glob', command: 'test.fib num=10', categories: ['cat1'], source: 'master', allowed: true },
-  { name: 'nuke', description: 'Not for you', target: '*', target_type: 'glob', command: 'cmd.run reboot', categories: ['cat2'], source: 'brine', allowed: false },
+  { name: 'fib', description: 'First template', target: '*', target_type: 'glob', command: 'test.fib num=10', categories: ['cat1'], source: 'master', allowed: true, fields: {} },
+  { name: 'nuke', description: 'Not for you', target: '*', target_type: 'glob', command: 'cmd.run reboot', categories: ['cat2'], source: 'brine', allowed: false, fields: {} },
 ]
 
 describe('orchestrations page', () => {

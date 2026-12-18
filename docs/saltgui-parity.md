@@ -38,7 +38,7 @@ Your `saltgui_templates` keep working: brine reads them from the master config a
 | Issues | Issues | Plus stale and never-seen minions, and minions presence can't see; each person can mark them as read until they change |
 | Options, `/stats` | Settings | |
 | Command box | Run | Shows the exact minions before anything runs; per-role allowlist; audited |
-| Templates (`saltgui_templates`) | Run › Templates | Plus `templates:` in brine's config, with fill-in fields |
+| Templates (`saltgui_templates`) | Run › Templates | Plus `templates:` in brine's config, with fill-in fields and dropdowns |
 | Orchestrations | Orchestrations | Steps in run order; ones that take pillar at run time ask for it |
 | Search, sort | Every table | |
 | Row selection | Not built yet | Use a list target on the Run page |

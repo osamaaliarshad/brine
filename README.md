@@ -244,7 +244,10 @@ page as they arrive. Who may run what is a per-role allowlist in brine's config,
 the audit log, and links like `/run?target=rover-*&command=test.ping` open already previewed.
 Templates (brine's own, or SaltGUI's `saltgui_templates` from the master config, unchanged) fill
 it in with one click, and `{{ name }}` anywhere in a template becomes a field to fill in first:
-"Deploy branch `{{ branch }}` to `{{ minion }}`" is one click and two answers.
+"Deploy branch `{{ branch }}` to `{{ minion }}`" is one click and two answers. A field can be a
+dropdown instead: `fields: {state: {states: vehicle}}` offers the states under `vehicle/` in the
+master's file roots, read each time so the list follows your repo, and `choices: [...]` a fixed
+list ([config.example.yaml](config.example.yaml)).
 
 When some targeted minions are offline, you can have them **catch up**: tick "Also run it on the
 offline minions when they're back" and brine remembers the command and runs it on each one as it

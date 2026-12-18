@@ -7,8 +7,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import select
 
+from app.api.commands import state_names
 from app.commands import (
     Command,
     CommandError,
@@ -17,7 +19,7 @@ from app.commands import (
     is_allowed,
     parse_command,
 )
-from app.config import CommandsConfig, parse_config
+from app.config import CommandsConfig, TemplateConfig, parse_config
 from app.main import create_app
 from app.models import AuditEntry
 from app.salt.client import SaltApiForbidden, SaltApiUnavailable
@@ -35,6 +37,7 @@ class FakeSalt:
         self.answers: dict[str, Any] = {}
         self.job_cache: dict[str, Any] = {}
         self.master_config: dict[str, Any] = {}
+        self.state_tree: dict[str, Any] = {}
         self.next_jid = int(JID)
         self.start_error: Exception | None = None
 
@@ -52,6 +55,8 @@ class FakeSalt:
         self.calls.append(("wheel", fun, kwargs))
         if fun in self.forbidden:
             raise SaltApiForbidden(f"brine's Salt account isn't allowed to run wheel {fun}", 403)
+        if fun == "file_roots.list_env":
+            return self.state_tree
         assert fun == "config.values"
         return self.master_config
 
@@ -535,3 +540,54 @@ def test_a_run_that_may_have_gone_through_says_so(admin: tuple[Api, FakeSalt]) -
     assert resp.status_code == 502 and "check Jobs before running it again" in resp.json()["detail"]
     (failed,) = audit_rows(api)
     assert failed.action == "command.failed"
+
+
+def test_state_names_are_relative_to_their_directory() -> None:
+    paths = [
+        "top.sls",
+        "vehicle/init.sls",  # the directory itself: not a choice
+        "vehicle/kernel.sls",
+        "vehicle/boot_target/init.sls",
+        "vehicle/net/eth0.sls",
+        "vehicle/files/motd",  # not a state
+        "vehicles/other.sls",  # another directory that only starts the same
+    ]
+    assert state_names(paths, "vehicle") == ["boot_target", "kernel", "net.eth0"]
+    assert state_names(paths, "vehicle/net/") == ["eth0"]
+
+
+def test_template_fields_offer_choices_or_the_masters_states(tmp_path: Path) -> None:
+    settings = parse_config(
+        "salt_api: {url: 'https://salt.test:8000', username: brine, password: x}\n"
+        "auth: {provider: none, anonymous_role: operator}\n"
+        "commands: {operator: ['state.apply']}\n"
+        "templates:\n"
+        "  dry-run:\n"
+        "    target: '{{ minion }}'\n"
+        "    command: state.apply vehicle.{{ state }} test={{ test }}\n"
+        "    fields: {state: {states: vehicle}, test: {choices: ['True', 'False']}}\n"
+        f"database: 'sqlite:///{(tmp_path / 'brine.db').as_posix()}'\n",
+        {},
+    )
+    app = create_app(settings, frontend_dist=Path("/nonexistent"), run_collector=False)
+    salt = FakeSalt()
+    salt.state_tree = {
+        "/srv/salt": {
+            "vehicle": {"init.sls": "f", "kernel.sls": "f", "boot_target": {"init.sls": "f"}}
+        }
+    }
+    with TestClient(app) as client:
+        client.app.state.runtime.client = salt  # type: ignore[attr-defined]
+        (template,) = Api(client).get("/api/commands/templates")
+        assert template["fields"] == {"state": ["boot_target", "kernel"], "test": ["True", "False"]}
+        # The master's file list unreadable: the field is free text again, the template still there.
+        salt.forbidden.add("file_roots.list_env")
+        (template,) = Api(client).get("/api/commands/templates")
+        assert template["fields"] == {"state": [], "test": ["True", "False"]}
+
+
+def test_a_template_field_needs_states_or_choices() -> None:
+    with pytest.raises(ValidationError, match="either `states` or `choices`"):
+        TemplateConfig.model_validate({"command": "test.ping", "fields": {"x": {}}})
+    with pytest.raises(ValidationError):
+        TemplateConfig.model_validate({"fields": {"x": {"states": "../etc"}}})

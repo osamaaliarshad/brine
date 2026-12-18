@@ -147,6 +147,21 @@ class CommandsConfig(_Strict):
     catch_up_days: int = Field(default=7, ge=1, le=90)
 
 
+class TemplateFieldConfig(_Strict):
+    """What a template's `{{ name }}` field offers: a dropdown instead of free text."""
+
+    # The states in this directory of the master's file roots, e.g. `vehicle` lists
+    # vehicle/kernel.sls and vehicle/boot_target/init.sls as `kernel` and `boot_target`.
+    states: str | None = Field(default=None, pattern=r"^\w[\w.-]*(/\w[\w.-]*)*$")
+    choices: list[str] = Field(default_factory=list)  # or a fixed list
+
+    @model_validator(mode="after")
+    def _one(self) -> TemplateFieldConfig:
+        if (self.states is None) == (not self.choices):
+            raise ValueError("give a field either `states` or `choices`")
+        return self
+
+
 class TemplateConfig(_Strict):
     """A command people can pick on the Run page. Same fields as SaltGUI's
     `saltgui_templates`, which brine also reads from the master config."""
@@ -162,6 +177,7 @@ class TemplateConfig(_Strict):
     command: str = ""  # a template may only fill in the target
     category: str | None = None
     categories: list[str] = Field(default_factory=list)
+    fields: dict[str, TemplateFieldConfig] = Field(default_factory=dict)
 
 
 class RetentionConfig(_Strict):
