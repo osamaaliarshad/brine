@@ -779,7 +779,7 @@ async def test_returns_missed_while_the_stream_was_down_are_caught_up(
 
 
 async def test_brines_own_grains_asks_are_caught_up_on_reconnect(
-    make_collector: Any, ingest: Ingest, sessions: Sessions
+    make_collector: Any, ingest: Ingest, sessions: Sessions, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Its last grains ask answered while the stream was down: the answer comes from the job
     cache, without asking the fleet again."""
@@ -801,7 +801,15 @@ async def test_brines_own_grains_asks_are_caught_up_on_reconnect(
         "StartTime": "2026, Oct 20 12:00:00.000000",
         "Result": {"rover-01": {"return": {"os": "Debian"}, "retcode": 0, "success": True}},
     }
-    await make_collector(api).backfill_jobs()
+    collector = make_collector(api)
+    with caplog.at_level("INFO"):
+        await collector.backfill_jobs()
+    assert "caught up 1 return(s)" in caplog.text
+    # The next reconnect finds that answer recorded already: nothing missed, nothing logged.
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        await collector.backfill_jobs()
+    assert "caught up" not in caplog.text
     async with sessions() as s:
         rover = await s.get(Minion, "rover-01")
         assert await s.get(Job, ask) is None  # still not recorded as a job
