@@ -356,7 +356,9 @@ def test_demo_packages_and_checks(settings: Settings) -> None:
         assert run.status_code == 200, run.text
         jid = str(run.json()["jid"])
         wait_until("rover-03 to run it", lambda: get(c, f"/api/jobs/{jid}")["returned"] == 1, 60)
-        assert get(c, f"/api/jobs/{jid}")["results"][0]["success"] is True
+        (result,) = get(c, f"/api/jobs/{jid}")["results"]
+        # On a failure, say why: CI keeps only the last lines of the minion's log.
+        assert result["success"] is True, f"rover-03 failed {version}: {json.dumps(result['data'])}"
         return jid
 
     # As the demo starts, even if an earlier run stopped halfway.
