@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.4] - 2026-12-18
+
+- **The "caught up N return(s)" log line counts only real misses.** On each reconnect brine
+  replays its newest grains answers from the job cache; a minion whose grains are already as
+  new as that answer is now skipped instead of counted.
+
 ## [0.10.3] - 2026-12-18
 
 - **Grains answered while salt-api's event stream was down are no longer lost.** brine asks
