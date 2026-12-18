@@ -709,3 +709,65 @@ async def test_remembers_where_the_master_sees_minions_from(
     api.responses["manage.alived"] = "not allowed"  # salt-api's answer when the ACL refuses
     await collector._read_addresses()
     assert len(await ingest.get_state("minion_addresses")) == 2
+
+
+async def test_returns_missed_while_the_stream_was_down_are_caught_up(
+    make_collector: Any, ingest: Ingest, sessions: Sessions
+) -> None:
+    """A command brine knows of, and its own package read, both answered while the event
+    stream was down: on reconnect, the answers come from the master's job cache."""
+    cmd, ask = "20261020110000000000", "20261020110100000000"
+    await ingest.job_new(
+        jid=cmd,
+        kind="local",
+        fun="test.echo",
+        at=T0,
+        user="alice",
+        minions=["rover-01", "rover-02"],
+    )
+    await ingest.job_return(
+        jid=cmd, kind="local", minion_id="rover-01", fun="test.echo", at=T0,
+        data="live", success=True, retcode=0,
+    )  # fmt: skip
+    await ingest.inventory_asked(["rover-02"], "packages", at=T0, jid=ask)
+    api = FakeSaltApi([])
+    entry = {"Arguments": [], "Target": "*", "Target-type": "glob", "User": "brine"}
+    api.responses["jobs.list_jobs"] = {
+        cmd: {**entry, "Function": "test.echo", "StartTime": "2026, Oct 20 11:00:00.000000"},
+        ask: {**entry, "Function": "pkg.list_pkgs", "StartTime": "2026, Oct 20 11:01:00.000000"},
+    }
+    jobs = {
+        cmd: {
+            "Function": "test.echo",
+            "StartTime": "2026, Oct 20 11:00:00.000000",
+            "Result": {
+                "rover-01": {"return": "from the cache", "success": True},
+                "rover-02": {"return": "missed", "retcode": 0, "success": True},
+            },
+        },
+        ask: {
+            "Function": "pkg.list_pkgs",
+            "User": "brine",
+            "StartTime": "2026, Oct 20 11:01:00.000000",
+            "Result": {"rover-02": {"return": {"bash": "5.2"}, "retcode": 0, "success": True}},
+        },
+    }
+    plain_runner = api.runner
+
+    async def runner(fun: str, **kwargs: Any) -> Any:
+        if fun == "jobs.list_job":
+            api.calls.append(("runner", fun, kwargs))
+            return jobs[kwargs["jid"]]
+        return await plain_runner(fun, **kwargs)
+
+    api.runner = runner  # type: ignore[method-assign]
+    await make_collector(api).backfill_jobs()
+
+    async with sessions() as s:
+        returns = {(r.jid, r.minion_id): r.data for r in await s.scalars(select(JobReturn))}
+        read = await s.get(InventoryRead, ("rover-02", "packages"))
+        items = {i.name: i.value for i in await s.scalars(select(InventoryItem))}
+    # rover-01's live return stands; rover-02's missed one is recorded.
+    assert returns == {(cmd, "rover-01"): "live", (cmd, "rover-02"): "missed"}
+    assert read is not None and read.asked_jid is None and read.read_at is not None
+    assert items == {"bash": "5.2"}

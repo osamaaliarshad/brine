@@ -853,6 +853,27 @@ class Ingest:
             changes.merge(await self.grains(minion_id, data, at=at, source="minion"))
         return changes
 
+    async def unanswered(self, jids: Iterable[str]) -> dict[str, set[str]]:
+        """Of these jobs, the minions brine still waits on: those a recorded job expected that
+        haven't returned, and those brine's own ask for packages or checks is out to."""
+        wanted = list(jids)
+        waiting: dict[str, set[str]] = {}
+        async with self._sessions() as s:
+            jobs = select(Job.jid, Job.minions).where(Job.jid.in_(wanted), Job.kind == "local")
+            for jid, minions in await s.execute(jobs):
+                waiting[jid] = {str(m) for m in minions or []}
+            returned = select(JobReturn.jid, JobReturn.minion_id).where(
+                JobReturn.jid.in_(list(waiting))
+            )
+            for jid, mid in await s.execute(returned):
+                waiting[jid].discard(mid)
+            asks = select(InventoryRead.asked_jid, InventoryRead.minion_id).where(
+                InventoryRead.asked_jid.in_(wanted)
+            )
+            for jid, mid in await s.execute(asks):
+                waiting.setdefault(str(jid), set()).add(mid)
+        return {jid: mids for jid, mids in waiting.items() if mids}
+
     async def known_jids(self, jids: Iterable[str]) -> set[str]:
         wanted = list(jids)
         async with self._sessions() as s:
