@@ -41,6 +41,7 @@ _JOB_NEW = re.compile(r"^salt/job/(?P<jid>[^/]+)/new$")
 _RUN_NEW = re.compile(r"^salt/run/(?P<jid>[^/]+)/new$")
 _RUN_RET = re.compile(r"^salt/run/(?P<jid>[^/]+)/ret$")
 _MINION_START = re.compile(r"^salt/minion/(?P<mid>[^/]+)/start$")
+GRAINS_CATCH_UP = 3  # brine's own grains asks replayed from the job cache on reconnect
 
 
 class SaltApi(Protocol):
@@ -303,23 +304,42 @@ class Collector:
             await self._backfill_job(jid, info)
         if missing:
             log.info("backfilled %d job(s) from the master's job cache", len(missing))
-        await self._catch_up_returns(sorted(listed, reverse=True)[:limit])
+        recent = sorted(listed, reverse=True)[:limit]
+        waiting = await self.ingest.unanswered(recent)
+        # brine's own grains asks aren't recorded as jobs. Replaying the newest answers costs the
+        # minions nothing and an older one never replaces newer grains; asking the fleet again
+        # on each reconnect would (a proxy may close the stream every minute).
+        # shortcut: only the newest GRAINS_CATCH_UP asks, enough for the one before an outage.
+        grains = [
+            jid
+            for jid in recent
+            if _function(listed[jid]) == "grains.items"
+            and self.ingest.is_housekeeping(_job_user(listed[jid]), "grains.items")
+        ][:GRAINS_CATCH_UP]
+        for jid in grains:
+            waiting.setdefault(jid, set()).add("*")
+        await self._catch_up_returns(waiting, listed)
 
-    async def _catch_up_returns(self, jids: list[str]) -> None:
+    async def _catch_up_returns(self, waiting: dict[str, set[str]], listed: dict[str, Any]) -> None:
         """Returns that came while the event stream was down, for jobs brine already knew (a
         command, a catch-up run) and for its own package and check reads: the stream never
         sends them again, so they're taken from the master's job cache, as if they'd come live.
-        A minion that hasn't answered is looked up again on each reconnect, within `jids`."""
-        waiting = await self.ingest.unanswered(jids)
+        `waiting`: each job's minions to catch up ("*": all). A minion that hasn't answered is
+        looked up again on each reconnect, while its job is among the newest."""
         caught = 0
         for jid, mids in waiting.items():
             detail = await self.client.runner("jobs.list_job", jid=jid)
-            info = detail if isinstance(detail, dict) else {}
+            # The listing's Function and User stand in if the job's own entry lacks them.
+            listing = listed.get(jid)
+            info = {
+                **(listing if isinstance(listing, dict) else {}),
+                **(detail if isinstance(detail, dict) else {}),
+            }
             # The job cache doesn't keep per-minion return times; use the start time.
             at = parse_job_start_time(info.get("StartTime")) or self.clock()
             fun = str(info.get("Function", ""))
             for mid, result in (info.get("Result") or {}).items():
-                if mid not in mids:
+                if mid not in mids and "*" not in mids:
                     continue
                 d = result if isinstance(result, dict) else {"return": result}
                 d = {**d, "metadata": info.get("Metadata"), "user": info.get("User")}
@@ -585,6 +605,10 @@ async def import_job(
             )
         )
     return changes
+
+
+def _function(info: Any) -> str:
+    return str(info.get("Function", "")) if isinstance(info, dict) else ""
 
 
 def _job_user(info: dict[str, Any]) -> Any:
