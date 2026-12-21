@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import type { MinionSummary } from '@/api/types'
 import { cn } from '@/lib/cn'
 import type { TableColumn } from '@/pages/fleet/columns'
@@ -135,6 +136,7 @@ export function FleetTable({
   /** Rendered instead of the table on narrow screens. */
   compact?: ReactNode
 }) {
+  const navigate = useNavigate()
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1
   const last = Math.min(total, page * pageSize)
   return (
@@ -153,9 +155,15 @@ export function FleetTable({
             </thead>
             <tbody>
               {minions.map((m) => (
+                // A click anywhere on the row opens the minion, like its name does (the keyboard
+                // way). Not when the click was on a link, or ended a text selection.
                 <tr
                   key={m.id}
-                  className="border-t align-middle transition-colors hover:bg-surface-2/40"
+                  onClick={(event) => {
+                    if ((event.target as Element).closest('a, button') || window.getSelection()?.toString()) return
+                    void navigate(`/minions/${encodeURIComponent(m.id)}`)
+                  }}
+                  className="cursor-pointer border-t align-middle transition-colors hover:bg-surface-2/40"
                 >
                   {columns.map((column) => (
                     <td key={column.key} className="whitespace-nowrap px-4 py-3.5 first:pl-6">
