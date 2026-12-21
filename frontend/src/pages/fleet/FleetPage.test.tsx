@@ -785,4 +785,12 @@ describe('FleetPage', () => {
     await screen.findByText('rovers')
     expect(screen.queryByRole('link', { name: 'Run command' })).toBeNull()
   })
+
+  it('opens a minion from anywhere on its row', async () => {
+    const user = userEvent.setup()
+    mockApi({ '/api/fleet': FLEET, '/api/status': systemStatus() })
+    const { router } = renderApp('/')
+    await user.click(await screen.findByText('10.0.0.11'))
+    expect(router.state.location.pathname).toBe('/minions/rover-01')
+  })
 })
