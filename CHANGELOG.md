@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.1] - 2026-12-21
+
+- **A click anywhere on a Fleet table row opens the minion**, not only its name. Links in the
+  row still do their own thing, and selecting text (to copy an address) doesn't navigate.
+
 ## [0.11.0] - 2026-12-18
 
 - **Template fields can be dropdowns.** A template's `fields:` gives a `{{ name }}` field either
